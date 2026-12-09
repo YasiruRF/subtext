@@ -83,6 +83,7 @@ export interface IntakeExtractionResult {
   questions: DiagnosticQuestion[];
   modelUsed: string;
   councilDivergenceJSD?: number; // 0..1 when multi-model consensus runs
+  councilNote?: string; // set when the second opinion was requested but one model failed
 }
 
 export interface QuestionAnswer {

@@ -230,6 +230,7 @@ export default function DiagnosticConsole() {
       setEvidence(json.evidence ?? []);
       setAnswers({});
       go("questions");
+      if (json.intake.councilNote) setErrorMsg(json.intake.councilNote);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "The forecast could not start.");
     } finally {

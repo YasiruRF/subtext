@@ -85,6 +85,12 @@ export default function ProviderVaultModal({
   const patch = (slot: "primary" | "secondary", next: Partial<ProviderCredential>) =>
     setDraft((prev) => ({ ...prev, [slot]: { ...prev[slot], ...next } }));
 
+  // Backend silently skips the council without a second key; don't let that save.
+  const councilMissingKey =
+    draft.primary.provider !== "heuristic" &&
+    draft.enableCouncil &&
+    !draft.secondary.apiKey?.trim();
+
   return (
     <AnimatePresence>
       {isOpen && (
@@ -226,7 +232,7 @@ export default function ProviderVaultModal({
                         }`}
                       >
                         <span
-                          className={`absolute top-0.5 h-5 w-5 rounded-full bg-fg transition-transform ${
+                          className={`absolute left-0 top-0.5 h-5 w-5 rounded-full bg-fg transition-transform ${
                             draft.enableCouncil ? "translate-x-[22px]" : "translate-x-0.5"
                           }`}
                         />
@@ -263,8 +269,15 @@ export default function ProviderVaultModal({
                             value={draft.secondary.apiKey}
                             onChange={(e) => patch("secondary", { apiKey: e.target.value })}
                             placeholder={secondaryMeta.keyPlaceholder}
+                            aria-invalid={councilMissingKey}
+                            aria-describedby={councilMissingKey ? "secondary-key-error" : undefined}
                             className={FIELD}
                           />
+                          {councilMissingKey && (
+                            <p id="secondary-key-error" className="mt-2 text-sm text-signal">
+                              Add a key for the second model, or switch second opinion off.
+                            </p>
+                          )}
                         </div>
                         <div>
                           <label htmlFor="secondary-model" className={LABEL}>
@@ -292,6 +305,7 @@ export default function ProviderVaultModal({
                 Stored in this browser only
               </span>
               <Button
+                disabled={councilMissingKey}
                 onClick={() => {
                   onSave(draft);
                   onClose();
