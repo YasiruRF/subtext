@@ -1,0 +1,37 @@
+name: Submit Research Paper, GitHub Dataset, or Meme Archetype
+description: Propose a peer-reviewed pragmatics paper, NLP repo, or meme entry for @subtext/retrieval
+title: "[Corpus]: "
+labels: ["corpus", "enhancement"]
+body:
+  - type: dropdown
+    id: category
+    attributes:
+      label: Evidence Category
+      options:
+        - Academic Research (Weight 1.00)
+        - GitHub NLP Dataset / Toolkit (Weight 0.75)
+        - Article / Field Guide (Weight 0.70)
+        - Internet Meme Folklore (Weight 0.35 — 65% Hyperbole Discounted)
+    validations:
+      required: true
+  - type: input
+    id: citation_title
+    attributes:
+      label: Title & Authors
+      placeholder: "e.g. Gunraj et al. (2016) — Texting insincerely: The role of the period in text messaging"
+    validations:
+      required: true
+  - type: input
+    id: url
+    attributes:
+      label: Source URL / DOI
+      placeholder: "https://doi.org/..."
+    validations:
+      required: true
+  - type: textarea
+    id: summary
+    attributes:
+      label: Key Pragmatic Finding & Trigger Phrases
+      description: Summarize what this source demonstrates and which utterances/behaviors should match it.
+    validations:
+      required: true

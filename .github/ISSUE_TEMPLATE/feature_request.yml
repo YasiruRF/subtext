@@ -1,0 +1,17 @@
+name: Feature Proposal
+description: Propose a new pragmatic signal, AI provider integration, mathematical refinement, or 3D UI feature
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed Enhancement
+      description: Describe the feature and how it improves accuracy, usability, or the deadpan forensic experience.
+    validations:
+      required: true
+  - type: textarea
+    id: implementation
+    attributes:
+      label: Architectural Notes (Optional)
+      description: Which workspace package(s) (`@subtext/engine`, `@subtext/retrieval`, `@subtext/ai-router`, `@subtext/db`, `@subtext/web`) would this touch?
