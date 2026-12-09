@@ -1,10 +1,37 @@
 import type { Metadata } from "next";
+import {
+  Instrument_Serif,
+  Syne,
+  IBM_Plex_Mono
+} from "next/font/google";
 import "./globals.css";
 
+const instrumentSerif = Instrument_Serif({
+  subsets: ["latin"],
+  weight: "400",
+  style: ["normal", "italic"],
+  variable: "--font-instrument-serif",
+  display: "swap"
+});
+
+const syne = Syne({
+  subsets: ["latin"],
+  weight: ["500", "700", "800"],
+  variable: "--font-syne",
+  display: "swap"
+});
+
+const plexMono = IBM_Plex_Mono({
+  subsets: ["latin"],
+  weight: ["400", "500"],
+  variable: "--font-plex-mono",
+  display: "swap"
+});
+
 export const metadata: Metadata = {
-  title: "S.U.B.T.E.X.T. — Forensic Pragmatics & Subtext Translation Engine",
+  title: "S.U.B.T.E.X.T. — Forensic Pragmatics & Implicature Monograph",
   description:
-    "Clinical Bayesian pragmatics decoder translating interpersonal subtext using linguistics research, GitHub NLP corpora, articles, and calibrated internet folklore."
+    "Neuro-symbolic Bayesian pragmatics polygraph translating interpersonal subtext via linguistics research, GitHub NLP corpora, and calibrated folklore."
 };
 
 export default function RootLayout({
@@ -13,11 +40,11 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en" className="dark">
-      <body className="min-h-screen antialiased selection:bg-sky-500/30 selection:text-sky-200">
-        <div className="fixed inset-0 scanline-overlay z-0" />
-        <main className="relative z-10">{children}</main>
-      </body>
+    <html
+      lang="en"
+      className={`${instrumentSerif.variable} ${syne.variable} ${plexMono.variable}`}
+    >
+      <body className="min-h-screen antialiased">{children}</body>
     </html>
   );
 }

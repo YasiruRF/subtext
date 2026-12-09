@@ -9,23 +9,27 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        obsidian: {
-          950: "#05070b",
-          900: "#0a0f18",
-          800: "#111927",
-          700: "#1c283d"
+        paper: {
+          DEFAULT: "#F2EFE9",
+          deep: "#E6E1D6"
+        },
+        carbon: {
+          DEFAULT: "#0E0D0B",
+          soft: "#171613"
+        },
+        ink: {
+          DEFAULT: "#121211",
+          muted: "#746F66"
+        },
+        vermilion: {
+          DEFAULT: "#FF3B1D",
+          deep: "#D92B10"
         }
       },
       fontFamily: {
-        mono: [
-          "ui-monospace",
-          "SFMono-Regular",
-          "JetBrains Mono",
-          "Menlo",
-          "Monaco",
-          "Consolas",
-          "monospace"
-        ]
+        serif: ["var(--font-instrument-serif)", "Georgia", "serif"],
+        display: ["var(--font-syne)", "system-ui", "sans-serif"],
+        mono: ["var(--font-plex-mono)", "ui-monospace", "monospace"]
       }
     }
   },

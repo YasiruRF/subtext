@@ -1,8 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { motion, AnimatePresence } from "framer-motion";
-import { KeyRound, ShieldCheck, Layers, X, ExternalLink } from "lucide-react";
+import { AnimatePresence, motion } from "framer-motion";
 import {
   PROVIDER_CATALOG,
   type AIProviderId,
@@ -93,73 +92,73 @@ export default function ProviderVaultModal({
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-4"
+          onClick={onClose}
+          className="fixed inset-0 z-50 flex justify-end bg-carbon/55 backdrop-blur-[2px]"
         >
-          <motion.div
-            initial={{ opacity: 0, scale: 0.93, y: 18 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.95, y: 12 }}
-            transition={{ type: "spring", stiffness: 360, damping: 28 }}
-            className="w-full max-w-xl rounded-2xl forensic-panel p-6 text-slate-200 border border-sky-500/35 max-h-[92vh] overflow-y-auto shadow-[0_25px_70px_rgba(0,0,0,0.85)]"
+          <motion.aside
+            initial={{ x: "100%" }}
+            animate={{ x: 0 }}
+            exit={{ x: "100%" }}
+            transition={{ duration: 0.48, ease: [0.16, 1, 0.3, 1] }}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-lg h-full bg-paper text-ink hairline-l flex flex-col justify-between overflow-y-auto"
           >
-            <div className="flex items-center justify-between border-b border-slate-800 pb-4">
-              <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-xl bg-sky-500/15 border border-sky-400/40 flex items-center justify-center">
-                  <KeyRound className="w-4 h-4 text-sky-400" />
-                </div>
+            <div>
+              {/* Drawer Archival Header */}
+              <div className="px-8 py-7 hairline-b flex items-start justify-between">
                 <div>
-                  <h2 className="text-sm sm:text-base font-semibold tracking-wide uppercase font-mono">
-                    BYOK Cryptographic Provider Vault
+                  <div className="font-mono text-[10px] uppercase tracking-[0.2em] text-ink-muted">
+                    APPENDIX A // CLIENT-ONLY BYOK VAULT
+                  </div>
+                  <h2 className="font-serif text-4xl italic mt-1 leading-none">
+                    Inference Calibration
                   </h2>
-                  <p className="text-xs text-slate-400">
-                    Keys stay strictly in browser localStorage — never persisted in Neon DB.
-                  </p>
                 </div>
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="font-mono text-xs uppercase tracking-[0.16em] text-ink-muted hover:text-vermilion py-1"
+                >
+                  [ CLOSE × ]
+                </button>
               </div>
-              <button
-                onClick={onClose}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800/70 transition"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
 
-            <div className="mt-5 space-y-5">
-              {/* Primary Provider Selector with layoutId highlight */}
-              <div>
-                <label className="block text-xs font-mono uppercase tracking-wider text-slate-400 mb-2">
-                  Primary Inference Engine
-                </label>
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                  {PROVIDER_CATALOG.map((p) => {
+              {/* Numbered Swiss Ledger of AI Providers */}
+              <div className="px-8 py-6 hairline-b">
+                <div className="font-mono text-[10px] uppercase tracking-[0.18em] text-ink-muted mb-3">
+                  01 / SELECT PRIMARY ENGINE
+                </div>
+                <div className="hairline-t">
+                  {PROVIDER_CATALOG.map((p, idx) => {
                     const active = draft.primary.provider === p.id;
                     return (
                       <button
                         key={p.id}
                         type="button"
                         onClick={() => updatePrimaryProvider(p.id)}
-                        className={`relative px-3 py-2.5 rounded-xl border text-left text-xs font-mono transition overflow-hidden ${
+                        className={`w-full hairline-b py-3.5 px-3 flex items-center justify-between text-left transition-colors ${
                           active
-                            ? "border-sky-400 text-white"
-                            : "bg-slate-900/60 border-slate-800 text-slate-400 hover:border-slate-700"
+                            ? "bg-ink text-paper"
+                            : "hover:bg-paper-deep text-ink"
                         }`}
                       >
-                        {active && (
-                          <motion.div
-                            layoutId="vault-active-provider"
-                            transition={{
-                              type: "spring",
-                              stiffness: 380,
-                              damping: 30
-                            }}
-                            className="absolute inset-0 bg-sky-500/20"
-                          />
-                        )}
-                        <div className="relative z-10 font-semibold truncate">
-                          {p.name}
+                        <div className="flex items-center gap-3.5">
+                          <span className="font-mono text-[10px] opacity-55">
+                            0{idx + 1}
+                          </span>
+                          <span className="font-serif text-2xl leading-none">
+                            {p.name}
+                          </span>
                         </div>
-                        <div className="relative z-10 text-[10px] opacity-70 truncate">
-                          {p.defaultModel}
+                        <div className="flex items-center gap-2.5">
+                          <span className="font-mono text-[10px] opacity-65">
+                            {p.defaultModel}
+                          </span>
+                          <span
+                            className={`w-2 h-2 rounded-full ${
+                              active ? "bg-vermilion" : "bg-transparent"
+                            }`}
+                          />
                         </div>
                       </button>
                     );
@@ -167,25 +166,22 @@ export default function ProviderVaultModal({
                 </div>
               </div>
 
+              {/* Credential Inputs */}
               {draft.primary.provider !== "heuristic" && (
-                <motion.div
-                  initial={{ opacity: 0, height: 0 }}
-                  animate={{ opacity: 1, height: "auto" }}
-                  className="grid grid-cols-1 sm:grid-cols-2 gap-3"
-                >
+                <div className="px-8 py-6 hairline-b space-y-5">
                   <div>
-                    <div className="flex items-center justify-between mb-1">
-                      <label className="text-xs font-mono text-slate-400">
-                        {primaryMeta.name} API Key
+                    <div className="flex items-center justify-between mb-2">
+                      <label className="font-mono text-[10px] uppercase tracking-[0.18em] text-ink-muted">
+                        02 / {primaryMeta.name} SECRET KEY
                       </label>
                       {primaryMeta.docsUrl && (
                         <a
                           href={primaryMeta.docsUrl}
                           target="_blank"
                           rel="noreferrer"
-                          className="text-[11px] text-sky-400 hover:underline inline-flex items-center gap-1"
+                          className="font-mono text-[10px] uppercase tracking-[0.14em] text-vermilion hover:underline"
                         >
-                          Get Key <ExternalLink className="w-3 h-3" />
+                          OBTAIN KEY ↗
                         </a>
                       )}
                     </div>
@@ -199,17 +195,17 @@ export default function ProviderVaultModal({
                         }))
                       }
                       placeholder={primaryMeta.keyPlaceholder}
-                      className="w-full rounded-xl bg-slate-950/90 border border-slate-800 px-3 py-2 text-xs font-mono text-slate-100 focus:outline-none focus:border-sky-400"
+                      className="w-full bg-transparent hairline-b py-2.5 font-mono text-sm text-ink placeholder:text-ink/25 focus:outline-none focus:border-vermilion"
                     />
                   </div>
 
                   <div>
-                    <label className="block text-xs font-mono text-slate-400 mb-1">
-                      Model Identifier
+                    <label className="block font-mono text-[10px] uppercase tracking-[0.18em] text-ink-muted mb-2">
+                      03 / MODEL SLUG
                     </label>
                     <input
                       type="text"
-                      list="primary-models-list"
+                      list="editorial-models-list"
                       value={draft.primary.model ?? ""}
                       onChange={(e) =>
                         setDraft((prev) => ({
@@ -218,74 +214,64 @@ export default function ProviderVaultModal({
                         }))
                       }
                       placeholder={primaryMeta.defaultModel}
-                      className="w-full rounded-xl bg-slate-950/90 border border-slate-800 px-3 py-2 text-xs font-mono text-slate-100 focus:outline-none focus:border-sky-400"
+                      className="w-full bg-transparent hairline-b py-2.5 font-mono text-sm text-ink placeholder:text-ink/25 focus:outline-none focus:border-vermilion"
                     />
-                    <datalist id="primary-models-list">
+                    <datalist id="editorial-models-list">
                       {primaryMeta.suggestedModels.map((m) => (
                         <option key={m} value={m} />
                       ))}
                     </datalist>
                   </div>
-                </motion.div>
-              )}
 
-              {/* Multi-Model Council Consensus Toggle */}
-              {draft.primary.provider !== "heuristic" && (
-                <div className="rounded-xl border border-slate-800 bg-slate-900/50 p-4 space-y-3">
-                  <div className="flex items-center justify-between gap-3">
-                    <div className="flex items-center gap-2.5">
-                      <Layers className="w-4 h-4 text-amber-400 shrink-0" />
+                  {/* Multi-Model Council Consensus */}
+                  <div className="pt-3">
+                    <div className="flex items-center justify-between">
                       <div>
-                        <div className="text-xs font-mono font-semibold text-slate-200">
-                          Multi-Model Council Consensus (JSD Calibration)
+                        <div className="font-mono text-[10px] uppercase tracking-[0.18em] text-ink">
+                          04 / DUAL-MODEL JSD COUNCIL
                         </div>
-                        <div className="text-[11px] text-slate-400">
-                          Cross-examines her words with a 2nd AI model and penalizes epistemic disagreement via Jensen-Shannon Divergence.
-                        </div>
+                        <p className="text-xs text-ink-muted mt-0.5 max-w-xs">
+                          Cross-verifies priors with a second provider and applies Jensen-Shannon Divergence to confidence.
+                        </p>
                       </div>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setDraft((prev) => ({
+                            ...prev,
+                            enableCouncil: !prev.enableCouncil
+                          }))
+                        }
+                        className={`px-3 py-1.5 font-mono text-[10px] uppercase tracking-[0.16em] hairline-box transition-colors ${
+                          draft.enableCouncil
+                            ? "bg-vermilion text-paper border-vermilion"
+                            : "text-ink-muted hover:text-ink"
+                        }`}
+                      >
+                        {draft.enableCouncil ? "ENABLED" : "OFF"}
+                      </button>
                     </div>
-                    <input
-                      type="checkbox"
-                      checked={draft.enableCouncil}
-                      onChange={(e) =>
-                        setDraft((prev) => ({
-                          ...prev,
-                          enableCouncil: e.target.checked
-                        }))
-                      }
-                      className="h-4 w-4 accent-sky-400"
-                    />
-                  </div>
 
-                  {draft.enableCouncil && (
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-2 border-t border-slate-800">
-                      <div>
-                        <label className="block text-[11px] font-mono text-slate-400 mb-1">
-                          2nd Provider
-                        </label>
-                        <select
-                          value={draft.secondary.provider}
-                          onChange={(e) =>
-                            updateSecondaryProvider(
-                              e.target.value as AIProviderId
-                            )
-                          }
-                          className="w-full rounded-lg bg-slate-950 border border-slate-800 px-2.5 py-2 text-xs font-mono text-slate-200"
-                        >
+                    {draft.enableCouncil && (
+                      <div className="mt-4 pt-4 hairline-t space-y-3">
+                        <div className="flex flex-wrap gap-1.5">
                           {PROVIDER_CATALOG.filter(
                             (p) => p.id !== "heuristic"
                           ).map((p) => (
-                            <option key={p.id} value={p.id}>
+                            <button
+                              key={p.id}
+                              type="button"
+                              onClick={() => updateSecondaryProvider(p.id)}
+                              className={`px-2.5 py-1 font-mono text-[10px] uppercase hairline-box ${
+                                draft.secondary.provider === p.id
+                                  ? "bg-ink text-paper"
+                                  : "text-ink-muted"
+                              }`}
+                            >
                               {p.name}
-                            </option>
+                            </button>
                           ))}
-                        </select>
-                      </div>
-
-                      <div>
-                        <label className="block text-[11px] font-mono text-slate-400 mb-1">
-                          2nd API Key
-                        </label>
+                        </div>
                         <input
                           type="password"
                           value={draft.secondary.apiKey}
@@ -298,15 +284,9 @@ export default function ProviderVaultModal({
                               }
                             }))
                           }
-                          placeholder={secondaryMeta.keyPlaceholder}
-                          className="w-full rounded-lg bg-slate-950 border border-slate-800 px-2.5 py-2 text-xs font-mono text-slate-200"
+                          placeholder={`2nd Key (${secondaryMeta.keyPlaceholder})`}
+                          className="w-full bg-transparent hairline-b py-2 font-mono text-xs text-ink focus:outline-none focus:border-vermilion"
                         />
-                      </div>
-
-                      <div>
-                        <label className="block text-[11px] font-mono text-slate-400 mb-1">
-                          2nd Model
-                        </label>
                         <input
                           type="text"
                           value={draft.secondary.model ?? ""}
@@ -320,41 +300,29 @@ export default function ProviderVaultModal({
                             }))
                           }
                           placeholder={secondaryMeta.defaultModel}
-                          className="w-full rounded-lg bg-slate-950 border border-slate-800 px-2.5 py-2 text-xs font-mono text-slate-200"
+                          className="w-full bg-transparent hairline-b py-2 font-mono text-xs text-ink focus:outline-none focus:border-vermilion"
                         />
                       </div>
-                    </div>
-                  )}
+                    )}
+                  </div>
                 </div>
               )}
-
-              <div className="flex items-center justify-between pt-2">
-                <div className="flex items-center gap-1.5 text-[11px] text-emerald-400 font-mono">
-                  <ShieldCheck className="w-4 h-4" />
-                  <span>ZERO-DB KEY ISOLATION ACTIVE</span>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={onClose}
-                    className="px-4 py-2 rounded-xl border border-slate-700 text-xs font-mono text-slate-300 hover:bg-slate-800 transition"
-                  >
-                    Cancel
-                  </button>
-                  <motion.button
-                    whileHover={{ scale: 1.03 }}
-                    whileTap={{ scale: 0.97 }}
-                    type="button"
-                    onClick={handleSave}
-                    className="px-4 py-2 rounded-xl bg-sky-400 hover:bg-sky-300 text-slate-950 font-bold text-xs font-mono transition shadow-[0_0_20px_rgba(56,189,248,0.3)]"
-                  >
-                    Lock Credentials
-                  </motion.button>
-                </div>
-              </div>
             </div>
-          </motion.div>
+
+            {/* Footer Guarantee & Seal Action */}
+            <div className="px-8 py-6 hairline-t bg-paper-deep/50 flex items-center justify-between">
+              <span className="font-mono text-[10px] uppercase tracking-[0.15em] text-ink-muted">
+                LOCALSTORAGE ONLY • ZERO DB LOGS
+              </span>
+              <button
+                type="button"
+                onClick={handleSave}
+                className="px-6 py-3 bg-ink hover:bg-vermilion text-paper font-mono text-xs uppercase tracking-[0.18em] transition-colors"
+              >
+                APPLY ENGINE →
+              </button>
+            </div>
+          </motion.aside>
         </motion.div>
       )}
     </AnimatePresence>
