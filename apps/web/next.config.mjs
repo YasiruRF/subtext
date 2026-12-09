@@ -5,8 +5,7 @@ const nextConfig = {
     "@subtext/engine",
     "@subtext/retrieval",
     "@subtext/db",
-    "@subtext/ai-router",
-    "three"
+    "@subtext/ai-router"
   ]
 };
 

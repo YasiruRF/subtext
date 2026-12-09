@@ -9,27 +9,33 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        paper: {
-          DEFAULT: "#F2EFE9",
-          deep: "#E6E1D6"
+        lab: {
+          DEFAULT: "#0B0C0E",
+          raised: "#121418",
+          sunk: "#08090B"
         },
-        carbon: {
-          DEFAULT: "#0E0D0B",
-          soft: "#171613"
+        fg: {
+          DEFAULT: "#ECEAE4",
+          muted: "#979DA6",
+          faint: "#6E747E"
         },
-        ink: {
-          DEFAULT: "#121211",
-          muted: "#746F66"
+        signal: {
+          DEFAULT: "#F0503C",
+          hover: "#FF6450"
         },
-        vermilion: {
-          DEFAULT: "#FF3B1D",
-          deep: "#D92B10"
+        line: {
+          DEFAULT: "rgb(236 234 228 / 0.09)",
+          strong: "rgb(236 234 228 / 0.18)"
         }
       },
       fontFamily: {
-        serif: ["var(--font-instrument-serif)", "Georgia", "serif"],
-        display: ["var(--font-syne)", "system-ui", "sans-serif"],
-        mono: ["var(--font-plex-mono)", "ui-monospace", "monospace"]
+        sans: ["var(--font-geist-sans)", "system-ui", "sans-serif"],
+        mono: ["var(--font-geist-mono)", "ui-monospace", "monospace"]
+      },
+      borderRadius: {
+        // Shape rule: surfaces 14px, inputs 10px, buttons/chips full pill.
+        surface: "14px",
+        field: "10px"
       }
     }
   },

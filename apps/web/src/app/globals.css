@@ -2,105 +2,88 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Z-index scale: header 20, drawer 50, grain 60. */
+
 :root {
-  --paper: #F2EFE9;
-  --paper-deep: #E6E1D6;
-  --carbon: #0E0D0B;
-  --ink: #121211;
-  --graphite: #746F66;
-  --vermilion: #FF3B1D;
-  --rule-light: rgba(18, 18, 17, 0.14);
-  --rule-dark: rgba(242, 239, 233, 0.16);
+  --signal: #f0503c;
+  --fg: #eceae4;
+  color-scheme: dark;
 }
 
 html,
 body {
-  background-color: var(--paper);
-  color: var(--ink);
-  overflow-x: hidden;
-  font-feature-settings: "kern" 1, "liga" 1;
+  background-color: #0b0c0e;
+  color: var(--fg);
+  font-feature-settings: "ss01" 1, "cv11" 1;
 }
 
-/* Tactile Archival Analog Film Grain */
-.editorial-grain {
+/* Fixed, non-scrolling film grain. */
+.grain {
   pointer-events: none;
   position: fixed;
   inset: 0;
   z-index: 60;
-  opacity: 0.042;
-  mix-blend-mode: multiply;
-  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 220 220' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  opacity: 0.05;
+  mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 220 220' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 }
 
-.editorial-grain-dark {
-  opacity: 0.065;
-  mix-blend-mode: screen;
+/* Soft red bloom behind the hero, cheap static gradient. */
+.bloom {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(60% 50% at 78% 8%, rgb(240 80 60 / 0.09), transparent 70%),
+    radial-gradient(40% 40% at 10% 0%, rgb(236 234 228 / 0.04), transparent 70%);
 }
 
-/* Swiss 1px Drafting Rules */
-.hairline-t {
-  border-top: 1px solid var(--rule-light);
-}
-.hairline-b {
-  border-bottom: 1px solid var(--rule-light);
-}
-.hairline-l {
-  border-left: 1px solid var(--rule-light);
-}
-.hairline-r {
-  border-right: 1px solid var(--rule-light);
-}
-.hairline-box {
-  border: 1px solid var(--rule-light);
-}
-
-.darkroom .hairline-t {
-  border-top: 1px solid var(--rule-dark);
-}
-.darkroom .hairline-b {
-  border-bottom: 1px solid var(--rule-dark);
-}
-.darkroom .hairline-l {
-  border-left: 1px solid var(--rule-dark);
-}
-.darkroom .hairline-r {
-  border-right: 1px solid var(--rule-dark);
-}
-.darkroom .hairline-box {
-  border: 1px solid var(--rule-dark);
-}
-
-/* Custom Canvas-Direct Editorial Textarea (Zero Box Chrome) */
-.canvas-serif-input {
+.field-reset {
   background: transparent;
   border: none;
   outline: none;
   resize: none;
-  caret-color: #FF3B1D;
+  caret-color: var(--signal);
 }
 
-.canvas-serif-input::placeholder {
-  color: rgba(18, 18, 17, 0.24);
-  font-style: italic;
+.field-reset::placeholder {
+  color: #6e747e;
 }
 
-/* Selection styling */
+:focus-visible {
+  outline: 2px solid var(--signal);
+  outline-offset: 2px;
+}
+
 ::selection {
-  background: #FF3B1D;
-  color: #F2EFE9;
+  background: var(--signal);
+  color: #0b0c0e;
 }
 
-/* Ultra-thin archival scrollbars */
 ::-webkit-scrollbar {
-  width: 5px;
-  height: 5px;
+  width: 6px;
+  height: 6px;
 }
 ::-webkit-scrollbar-track {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(18, 18, 17, 0.24);
+  background: rgb(236 234 228 / 0.14);
+  border-radius: 999px;
 }
-::-webkit-scrollbar-thumb:hover {
-  background: #FF3B1D;
+
+select.field-select {
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23979DA6' stroke-width='2'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.9rem center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
 }

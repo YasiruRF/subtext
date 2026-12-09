@@ -1,8 +1,8 @@
 "use client";
 
-import React, { useEffect, useMemo, useRef, useState } from "react";
-import dynamic from "next/dynamic";
-import { AnimatePresence, motion } from "framer-motion";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { AlertCircle, ArrowRight, Settings2 } from "lucide-react";
 import {
   evaluateBayesianDiagnostic,
   type DeliveryChannel,
@@ -13,111 +13,103 @@ import {
   type QuestionAnswer,
   type RelationshipStage
 } from "@subtext/engine";
+import { PROVIDER_CATALOG } from "@subtext/ai-router";
 import ProviderVaultModal, {
   DEFAULT_VAULT_STATE,
   VAULT_STORAGE_KEY,
   type VaultState
 } from "./ProviderVaultModal";
-import SpatialInterrogationStage from "./SpatialInterrogationStage";
+import QuestionStage from "./QuestionStage";
 import DossierView from "./DossierView";
-import {
-  MagneticAction,
-  RegistrationMark,
-  RotaryStamp
-} from "./EditorialPrimitives";
-import type { EditorialAct } from "./PolygraphSculpture3D";
+import SignalTrace from "./SignalTrace";
+import { Button } from "./LabPrimitives";
 
-const PolygraphSculpture3D = dynamic(() => import("./PolygraphSculpture3D"), {
-  ssr: false
-});
-
-interface ArchivalSpecimen {
-  code: string;
+interface ExampleCase {
+  id: string;
   title: string;
   channel: DeliveryChannel;
   stage: RelationshipStage;
   narrative: string;
 }
 
-const ARCHIVAL_SPECIMENS: ReadonlyArray<ArchivalSpecimen> = [
+const EXAMPLES: ReadonlyArray<ExampleCase> = [
   {
-    code: "№ 01",
-    title: "Sushi Veto & Phone Scroll",
+    id: "sushi",
+    title: "“Do whatever you want.”",
     channel: "in_person",
     stage: "committed",
     narrative:
       "We were deciding on dinner and I told her I didn't care where we went. Then she suggested her favorite sushi spot, and I said I wasn't really feeling fish tonight. She paused for two seconds, smiled slightly, said \"Okay, do whatever you want.\" and immediately started scrolling her phone in silence. What does she mean?"
   },
   {
-    code: "№ 02",
-    title: "Terminal Period ('ok.')",
+    id: "ok",
+    title: "“ok.” with a period",
     channel: "text_dm",
     stage: "committed",
     narrative:
       "I texted her at 9:45 PM saying the guys wanted to play one more round so I'd probably head home around 11 instead of 10. She normally texts with exclamation marks and emojis like 'kk drive safe!! ❤️', took 22 minutes to respond, and just sent 'ok.' with a period. What does she actually mean?"
   },
   {
-    code: "№ 03",
-    title: "The Calm 'Who's Chloe?' Probe",
+    id: "chloe",
+    title: "“Oh nice, who's Chloe?”",
     channel: "in_person",
     stage: "early_dating",
     narrative:
       "I was telling a story about our team lunch today and casually mentioned Chloe made a joke about my coffee order. She kept her voice super calm, didn't look up from folding her jacket, and asked \"Oh nice, who's Chloe?\" even though I swear I never saw her react. What's happening here?"
   },
   {
-    code: "№ 04",
-    title: "Double-Shift Exhaustion",
+    id: "shift",
+    title: "“Anything you pick sounds great!”",
     channel: "text_dm",
     stage: "long_term_married",
     narrative:
-      "She just finished back-to-back hospital shifts and texted me on her commute home saying her brain is fried. When I asked if she wanted Thai or tacos tonight, she replied \"Honestly anything you pick sounds great!\" — is this a trap or literal?"
+      "She just finished back-to-back hospital shifts and texted me on her commute home saying her brain is fried. When I asked if she wanted Thai or tacos tonight, she replied \"Honestly anything you pick sounds great!\" Is this a trap or literal?"
   }
 ];
 
-const CHANNEL_ROTARY: ReadonlyArray<{ id: DeliveryChannel; label: string }> = [
-  { id: "in_person", label: "IN-PERSON" },
-  { id: "text_dm", label: "TEXT / DM" },
-  { id: "phone_video", label: "VOICE / VIDEO CALL" },
-  { id: "voice_note_transcript", label: "VOICE TRANSCRIPT" }
+const CHANNELS: ReadonlyArray<{ id: DeliveryChannel; label: string }> = [
+  { id: "in_person", label: "In person" },
+  { id: "text_dm", label: "Text or DM" },
+  { id: "phone_video", label: "Call or video" },
+  { id: "voice_note_transcript", label: "Voice note" }
 ];
 
-const STAGE_ROTARY: ReadonlyArray<{ id: RelationshipStage; label: string }> = [
-  { id: "early_dating", label: "EARLY DATING" },
-  { id: "committed", label: "COMMITTED PARTNER" },
-  { id: "long_term_married", label: "MARRIED / LONG-TERM" },
-  { id: "situationship", label: "SITUATIONSHIP" },
-  { id: "friend_colleague", label: "FRIEND / COLLEAGUE" }
+const STAGES: ReadonlyArray<{ id: RelationshipStage; label: string }> = [
+  { id: "early_dating", label: "Early dating" },
+  { id: "committed", label: "Committed" },
+  { id: "long_term_married", label: "Married or long-term" },
+  { id: "situationship", label: "Situationship" },
+  { id: "friend_colleague", label: "Friend or colleague" }
 ];
+
+const STEPS = ["Story", "Questions", "Reading"] as const;
+type Step = "INTAKE" | "INTERROGATION" | "VERDICT";
+const STEP_INDEX: Record<Step, number> = { INTAKE: 0, INTERROGATION: 1, VERDICT: 2 };
+
+const SELECT =
+  "field-select w-full rounded-field border border-line bg-lab-sunk py-2.5 pl-3.5 pr-9 text-sm text-fg transition-colors focus:border-signal focus:outline-none";
+const LABEL = "mb-2 block text-sm text-fg-muted";
 
 export default function DiagnosticConsole() {
+  const reduce = useReducedMotion();
   const [vault, setVault] = useState<VaultState>(DEFAULT_VAULT_STATE);
   const [vaultOpen, setVaultOpen] = useState(false);
 
-  // Editorial Canvas State
-  const [narrative, setNarrative] = useState(ARCHIVAL_SPECIMENS[0]!.narrative);
-  const [activeSpecimenCode, setActiveSpecimenCode] = useState("№ 01");
+  const [narrative, setNarrative] = useState(EXAMPLES[0]!.narrative);
+  const [activeExample, setActiveExample] = useState<string>(EXAMPLES[0]!.id);
   const [explicitUtterance, setExplicitUtterance] = useState("");
-  const [manualQuoteOpen, setManualQuoteOpen] = useState(false);
   const [channel, setChannel] = useState<DeliveryChannel>("in_person");
   const [relationshipStage, setRelationshipStage] =
     useState<RelationshipStage>("committed");
 
-  // 3D GLSL Sculpture Coupling State
-  const [impulseNonce, setImpulseNonce] = useState(0);
-  const [pullVector, setPullVector] = useState({ x: 0, y: 0 });
+  const [pulse, setPulse] = useState({ key: 0, strength: 0.9 });
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
-  // Act / Pipeline State
-  const [step, setStep] = useState<"INTAKE" | "INTERROGATION" | "VERDICT">(
-    "INTAKE"
-  );
+  const [step, setStep] = useState<Step>("INTAKE");
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  // Diagnostic Payloads
-  const [intakeData, setIntakeData] = useState<IntakeExtractionResult | null>(
-    null
-  );
+  const [intakeData, setIntakeData] = useState<IntakeExtractionResult | null>(null);
   const [signals, setSignals] = useState<DetectedSignal[]>([]);
   const [evidence, setEvidence] = useState<EvidenceSource[]>([]);
   const [answers, setAnswers] = useState<Record<string, string>>({});
@@ -132,13 +124,14 @@ export default function DiagnosticConsole() {
     }
   }, []);
 
-  // Auto-fit direct editorial canvas height
   useEffect(() => {
     const el = textareaRef.current;
     if (!el) return;
     el.style.height = "auto";
-    el.style.height = `${Math.max(180, el.scrollHeight)}px`;
+    el.style.height = `${Math.max(176, el.scrollHeight)}px`;
   }, [narrative, step]);
+
+  const fire = (strength = 0.9) => setPulse((p) => ({ key: p.key + 1, strength }));
 
   const handleSaveVault = (next: VaultState) => {
     setVault(next);
@@ -164,38 +157,27 @@ export default function DiagnosticConsole() {
     });
   }, [intakeData, answers, signals, evidence]);
 
-  const act: EditorialAct = loading
-    ? "SCANNING"
-    : step === "INTERROGATION"
-      ? "INTERROGATION"
-      : step === "VERDICT"
-        ? "VERDICT"
-        : "INTAKE";
-
-  const isDarkroom = act === "INTERROGATION" || act === "SCANNING";
-
   const hasValidKey =
-    vault.primary.provider === "heuristic" ||
-    Boolean(vault.primary.apiKey?.trim());
+    vault.primary.provider === "heuristic" || Boolean(vault.primary.apiKey?.trim());
+  const providerName =
+    PROVIDER_CATALOG.find((p) => p.id === vault.primary.provider)?.name ??
+    vault.primary.provider;
 
-  const fireImpulse = () => setImpulseNonce((n) => n + 1);
+  const tension = livePreview ? 1 - livePreview.audit.normalizedCertainty : 0.28;
 
   const runIntake = async (overrideVault?: VaultState) => {
     const activeVault = overrideVault ?? vault;
-    if (
-      activeVault.primary.provider !== "heuristic" &&
-      !activeVault.primary.apiKey?.trim()
-    ) {
+    if (activeVault.primary.provider !== "heuristic" && !activeVault.primary.apiKey?.trim()) {
       setVaultOpen(true);
       setErrorMsg(
-        "BYOK key required — configure OpenAI, Claude, Gemini, NVIDIA, or OpenRouter in the Calibration Drawer, or run the Offline Symbolic Simulator."
+        "Add an API key for your provider, or run the offline simulator with no key."
       );
       return;
     }
 
     setErrorMsg(null);
     setLoading(true);
-    fireImpulse();
+    fire(1.2);
 
     try {
       const res = await fetch("/api/analyze/intake", {
@@ -207,9 +189,7 @@ export default function DiagnosticConsole() {
           channel,
           relationshipStage,
           primaryCredential: activeVault.primary,
-          secondaryCredential: activeVault.enableCouncil
-            ? activeVault.secondary
-            : null
+          secondaryCredential: activeVault.enableCouncil ? activeVault.secondary : null
         })
       });
 
@@ -221,7 +201,7 @@ export default function DiagnosticConsole() {
       };
 
       if (!res.ok || !json.intake) {
-        throw new Error(json.error || "Failed to execute Stage 1 decomposition.");
+        throw new Error(json.error || "The analysis could not start.");
       }
 
       setIntakeData(json.intake);
@@ -229,11 +209,9 @@ export default function DiagnosticConsole() {
       setEvidence(json.evidence ?? []);
       setAnswers({});
       setStep("INTERROGATION");
-      window.scrollTo({ top: 0, behavior: "smooth" });
+      window.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" });
     } catch (err) {
-      setErrorMsg(
-        err instanceof Error ? err.message : "Intake decomposition failed."
-      );
+      setErrorMsg(err instanceof Error ? err.message : "The analysis could not start.");
     } finally {
       setLoading(false);
     }
@@ -243,7 +221,7 @@ export default function DiagnosticConsole() {
     if (!intakeData) return;
     setErrorMsg(null);
     setLoading(true);
-    fireImpulse();
+    fire(1.2);
 
     try {
       const answerList: QuestionAnswer[] = Object.entries(answers).map(
@@ -265,36 +243,26 @@ export default function DiagnosticConsole() {
         })
       });
 
-      const json = (await res.json()) as {
-        error?: string;
-        dossier?: ForensicDossier;
-      };
+      const json = (await res.json()) as { error?: string; dossier?: ForensicDossier };
 
       if (!res.ok || !json.dossier) {
-        throw new Error(json.error || "Failed to develop verdict monograph.");
+        throw new Error(json.error || "The reading could not be built.");
       }
 
       setDossier(json.dossier);
-      setPullVector({ x: 0, y: 0 });
       setStep("VERDICT");
-      window.scrollTo({ top: 0, behavior: "smooth" });
+      window.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" });
     } catch (err) {
-      setErrorMsg(
-        err instanceof Error ? err.message : "Verdict synthesis failed."
-      );
+      setErrorMsg(err instanceof Error ? err.message : "The reading could not be built.");
     } finally {
       setLoading(false);
     }
   };
 
-  const switchToSimulatorAndRun = () => {
+  const runSimulator = () => {
     const simVault: VaultState = {
       ...vault,
-      primary: {
-        provider: "heuristic",
-        apiKey: "",
-        model: "subtext-symbolic-v1"
-      }
+      primary: { provider: "heuristic", apiKey: "", model: "subtext-symbolic-v1" }
     };
     handleSaveVault(simVault);
     void runIntake(simVault);
@@ -306,338 +274,284 @@ export default function DiagnosticConsole() {
     setIntakeData(null);
     setAnswers({});
     setErrorMsg(null);
-    setPullVector({ x: 0, y: 0 });
-    fireImpulse();
+    fire(0.6);
   };
 
+  const stepIdx = STEP_INDEX[step];
+  const fade = reduce
+    ? { initial: false as const, animate: { opacity: 1 }, exit: { opacity: 0 } }
+    : {
+        initial: { opacity: 0, y: 12 },
+        animate: { opacity: 1, y: 0 },
+        exit: { opacity: 0, y: -8 },
+        transition: { duration: 0.45, ease: [0.16, 1, 0.3, 1] as const }
+      };
+
   return (
-    <div
-      className={`relative min-h-screen transition-colors duration-700 ${
-        isDarkroom ? "bg-carbon text-paper darkroom" : "bg-paper text-ink"
-      }`}
-    >
-      {/* Analog Archival Grain Texture */}
-      <div
-        className={`editorial-grain ${isDarkroom ? "editorial-grain-dark" : ""}`}
-      />
+    <div className="relative min-h-[100dvh] overflow-x-clip">
+      <div className="grain" aria-hidden="true" />
 
-      {/* Full-Bleed Unboxed Custom GLSL Ferrofluid 3D Sculpture */}
-      <PolygraphSculpture3D
-        act={act}
-        impulseNonce={impulseNonce}
-        pullVector={pullVector}
-        tension={
-          livePreview ? 1 - livePreview.audit.normalizedCertainty : 0.28
-        }
-        threatLevel={
-          step === "VERDICT"
-            ? dossier?.audit.threatLevel
-            : livePreview?.audit.threatLevel
-        }
-      />
-
-      {/* Edge-Anchored Swiss Architectural Masthead */}
-      <header className="relative z-20 px-6 sm:px-12 h-[76px] hairline-b flex items-center justify-between">
-        <div className="flex items-baseline gap-4">
+      <header className="sticky top-0 z-20 border-b border-line bg-lab/80 backdrop-blur-md">
+        <div className="mx-auto flex h-16 max-w-[1400px] items-center justify-between gap-4 px-4 md:px-8">
           <button
             type="button"
             onClick={handleReset}
-            className="font-display font-extrabold text-base sm:text-lg tracking-[0.22em] uppercase"
+            className="font-mono text-sm font-medium tracking-[0.2em]"
           >
             S.U.B.T.E.X.T.
           </button>
-          <span className="hidden md:inline font-mono text-[10px] uppercase tracking-[0.18em] opacity-50">
-            DEPT. OF PRAGMATIC FORENSICS &amp; IMPLICATURE
-          </span>
-        </div>
 
-        {/* Act Indicator + Minimal BYOK Calibration Trigger */}
-        <div className="flex items-center gap-6 font-mono text-[10px] uppercase tracking-[0.18em]">
-          <div className="hidden sm:flex items-center gap-2 opacity-65">
-            <span>ACT</span>
-            <span className="text-vermilion font-medium">
-              {step === "INTAKE"
-                ? "I / SPECIMEN"
-                : step === "INTERROGATION"
-                  ? "II / POLYGRAPH"
-                  : "III / MONOGRAPH"}
-            </span>
-          </div>
+          <ol className="hidden items-center gap-1 text-sm md:flex" aria-label="Progress">
+            {STEPS.map((label, i) => (
+              <li
+                key={label}
+                aria-current={i === stepIdx ? "step" : undefined}
+                className={`rounded-full px-3 py-1 transition-colors ${
+                  i === stepIdx
+                    ? "bg-fg/[0.08] text-fg"
+                    : i < stepIdx
+                      ? "text-fg-muted"
+                      : "text-fg-faint"
+                }`}
+              >
+                {label}
+              </li>
+            ))}
+          </ol>
 
           <button
             type="button"
             onClick={() => setVaultOpen(true)}
-            className="inline-flex items-center gap-2 py-1.5 px-3 hairline-box hover:border-vermilion transition-colors"
+            className="inline-flex h-9 items-center gap-2 rounded-full border border-line px-3.5 text-sm text-fg-muted transition-colors hover:border-line-strong hover:text-fg"
           >
             <span
-              className={`w-1.5 h-1.5 rounded-full ${
-                hasValidKey ? "bg-vermilion" : "bg-ink-muted animate-ping"
-              }`}
+              aria-hidden="true"
+              className={`h-1.5 w-1.5 rounded-full ${hasValidKey ? "bg-fg" : "animate-pulse bg-signal"}`}
             />
-            <span>
-              ENGINE // {vault.primary.provider}
-              {vault.enableCouncil && vault.primary.provider !== "heuristic"
-                ? ` + ${vault.secondary.provider}`
-                : ""}
+            <span className="max-w-[16ch] truncate">
+              {hasValidKey ? providerName : "Add a key"}
             </span>
+            <Settings2 size={15} strokeWidth={1.75} />
           </button>
         </div>
       </header>
 
-      {/* Subtle Editorial Error Strip (Zero SaaS Alert Boxes) */}
       <AnimatePresence>
         {errorMsg && (
           <motion.div
-            initial={{ opacity: 0, height: 0 }}
-            animate={{ opacity: 1, height: "auto" }}
-            exit={{ opacity: 0, height: 0 }}
-            className="relative z-20 hairline-b bg-vermilion text-paper px-6 sm:px-12 py-3 flex flex-wrap items-center justify-between gap-4 font-mono text-xs"
+            initial={{ opacity: 0, y: -6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            role="alert"
+            className="mx-auto mt-4 max-w-[1400px] px-4 md:px-8"
           >
-            <span>NOTICE // {errorMsg}</span>
-            {!hasValidKey && (
-              <div className="flex items-center gap-4">
-                <button
-                  type="button"
-                  onClick={() => setVaultOpen(true)}
-                  className="underline uppercase tracking-[0.15em]"
-                >
-                  [ OPEN KEY DRAWER ]
-                </button>
-                <button
-                  type="button"
-                  onClick={switchToSimulatorAndRun}
-                  className="px-3 py-1 bg-paper text-ink uppercase tracking-[0.15em]"
-                >
-                  RUN SIMULATOR WITHOUT KEY →
-                </button>
-              </div>
-            )}
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-surface border border-signal/40 bg-signal/10 px-4 py-3 text-sm">
+              <span className="inline-flex items-center gap-2">
+                <AlertCircle size={16} strokeWidth={1.75} className="shrink-0 text-signal" />
+                {errorMsg}
+              </span>
+              {!hasValidKey && (
+                <div className="flex items-center gap-2">
+                  <Button variant="ghost" className="h-9 px-4" onClick={() => setVaultOpen(true)}>
+                    Add key
+                  </Button>
+                  <Button className="h-9 px-4" onClick={runSimulator}>
+                    Run simulator
+                  </Button>
+                </div>
+              )}
+            </div>
           </motion.div>
         )}
       </AnimatePresence>
 
-      {/* ===================================================================== */}
-      {/* MAIN SPATIAL STAGE                                                    */}
-      {/* ===================================================================== */}
-      <div className="relative z-10">
+      <main className="relative">
         <AnimatePresence mode="wait">
-          {/* ---------------- ACT I: CANVAS-DIRECT OPEN SHEET ---------------- */}
           {step === "INTAKE" && (
-            <motion.section
-              key="act-intake"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0, y: -16 }}
-              transition={{ duration: 0.45 }}
-              className="min-h-[calc(100vh-76px)] flex flex-col justify-between"
-            >
-              {/* Top Margin Rotary Metadata Strip (Replaces Dropdown Forms) */}
-              <div className="px-6 sm:px-12 py-3 hairline-b flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-4">
-                  <RotaryStamp
-                    prefix="01 / MEDIUM:"
-                    value={channel}
-                    options={CHANNEL_ROTARY}
-                    onChange={(v) => {
-                      setChannel(v);
-                      fireImpulse();
-                    }}
-                  />
-                  <span className="opacity-20">|</span>
-                  <RotaryStamp
-                    prefix="02 / BOND:"
-                    value={relationshipStage}
-                    options={STAGE_ROTARY}
-                    onChange={(v) => {
-                      setRelationshipStage(v);
-                      fireImpulse();
-                    }}
-                  />
-                  <span className="opacity-20 hidden sm:inline">|</span>
-                  <button
-                    type="button"
-                    onClick={() => setManualQuoteOpen((v) => !v)}
-                    className="font-mono text-[11px] uppercase tracking-[0.14em] text-ink-muted hover:text-ink py-2 px-2"
-                  >
-                    03 / QUOTE:{" "}
-                    <span className="text-ink border-b border-ink/40 pb-0.5">
-                      {explicitUtterance.trim()
-                        ? `"${explicitUtterance.slice(0, 20)}…"`
-                        : "AUTO-EXTRACT"}
-                    </span>
-                  </button>
-                </div>
+            <motion.div key="intake" {...fade}>
+              <div className="bloom" aria-hidden="true" />
+              <section className="relative mx-auto grid max-w-[1400px] gap-10 px-4 pb-16 pt-10 md:px-8 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)] lg:gap-14 lg:pt-16">
+                <div className="min-w-0">
+                  <h1 className="text-5xl font-semibold leading-[1.02] tracking-tighter md:text-6xl">
+                    What did she <span className="text-signal">actually</span> mean?
+                  </h1>
+                  <p className="mt-5 max-w-[48ch] text-lg leading-relaxed text-fg-muted">
+                    Tell the story. We ask a few questions, weigh the evidence, and give you a straight reading.
+                  </p>
 
-                <div className="hidden lg:flex items-center gap-3 font-mono text-[10px] uppercase tracking-[0.2em] text-ink-muted">
-                  <span>TYPE DIRECTLY ON SHEET</span>
-                  <RegistrationMark />
-                </div>
-              </div>
-
-              {/* Optional Manual Utterance Margin Line */}
-              <AnimatePresence>
-                {manualQuoteOpen && (
-                  <motion.div
-                    initial={{ opacity: 0, height: 0 }}
-                    animate={{ opacity: 1, height: "auto" }}
-                    exit={{ opacity: 0, height: 0 }}
-                    className="px-6 sm:px-12 py-3 hairline-b bg-paper-deep/45 flex items-center gap-4 overflow-hidden"
-                  >
-                    <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-vermilion shrink-0">
-                      EXACT QUOTE PIN:
-                    </span>
-                    <input
-                      type="text"
-                      value={explicitUtterance}
+                  <div className="mt-8 rounded-surface border border-line bg-lab-raised">
+                    <label htmlFor="narrative" className="sr-only">
+                      What happened
+                    </label>
+                    <textarea
+                      id="narrative"
+                      ref={textareaRef}
+                      value={narrative}
                       onChange={(e) => {
-                        setExplicitUtterance(e.target.value);
-                        fireImpulse();
+                        setNarrative(e.target.value);
+                        setActiveExample("");
+                        fire(0.12);
                       }}
-                      placeholder="Leave empty for automatic AI isolation from your paragraph, or pin her exact phrase here..."
-                      className="w-full bg-transparent font-serif italic text-xl text-ink focus:outline-none"
+                      placeholder="What happened, and what exactly did she say?"
+                      className="field-reset block w-full px-5 pb-4 pt-5 text-lg leading-relaxed text-fg md:text-xl"
                     />
-                  </motion.div>
-                )}
-              </AnimatePresence>
 
-              {/* Center Open Paper Editorial Canvas (No Box, Direct Serif Typing) */}
-              <div className="flex-1 flex flex-col justify-center px-6 sm:px-12 py-10 max-w-5xl">
-                <div className="font-mono text-[10px] uppercase tracking-[0.24em] text-ink-muted mb-4 flex items-center gap-2.5">
-                  <span className="w-2 h-2 rounded-full bg-vermilion inline-block" />
-                  <span>
-                    INCIDENT TRANSCRIPT // WRITE THE FULL STORY OR &ldquo;SHE SAID
-                    X, WHAT DOES SHE MEAN?&rdquo;
-                  </span>
-                </div>
-
-                <textarea
-                  ref={textareaRef}
-                  value={narrative}
-                  onChange={(e) => {
-                    setNarrative(e.target.value);
-                    setActiveSpecimenCode("");
-                    fireImpulse();
-                  }}
-                  placeholder="Write what happened and what she said directly onto the sheet..."
-                  className="canvas-serif-input w-full font-serif text-3xl sm:text-5xl md:text-[3.45rem] leading-[1.09] tracking-[-0.015em] text-ink"
-                />
-
-                {/* Primary Sculptural Magnetic Action Row */}
-                <div className="mt-10 flex flex-wrap items-center gap-5">
-                  <MagneticAction
-                    variant="ink"
-                    disabled={loading || narrative.trim().length < 2}
-                    onClick={() => void runIntake()}
-                  >
-                    {loading ? (
-                      <span>ISOLATING PRAGMATIC VECTORS...</span>
-                    ) : (
-                      <>
-                        <span>ENTER POLYGRAPH DARKROOM</span>
-                        <span className="text-vermilion group-hover:text-paper transition-colors">
-                          ↗
-                        </span>
-                      </>
-                    )}
-                  </MagneticAction>
-
-                  {!hasValidKey && !loading && (
-                    <button
-                      type="button"
-                      onClick={switchToSimulatorAndRun}
-                      className="font-mono text-[11px] uppercase tracking-[0.18em] text-ink-muted hover:text-vermilion border-b border-ink/25 hover:border-vermilion pb-1 transition-colors"
-                    >
-                      OR TEST SYMBOLIC SIMULATOR (NO API KEY) →
-                    </button>
-                  )}
-                </div>
-              </div>
-
-              {/* Bottom Archival Specimen Strips */}
-              <div className="hairline-t grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 bg-paper/70 backdrop-blur-[2px]">
-                {ARCHIVAL_SPECIMENS.map((sp, idx) => {
-                  const active = activeSpecimenCode === sp.code;
-                  return (
-                    <button
-                      key={sp.code}
-                      type="button"
-                      onClick={() => {
-                        setActiveSpecimenCode(sp.code);
-                        setNarrative(sp.narrative);
-                        setChannel(sp.channel);
-                        setRelationshipStage(sp.stage);
-                        setExplicitUtterance("");
-                        fireImpulse();
-                      }}
-                      className={`group text-left px-6 py-5 transition-colors ${
-                        idx < 3 ? "lg:hairline-r" : ""
-                      } ${idx < 2 ? "sm:hairline-b lg:border-b-0" : ""} ${
-                        active
-                          ? "bg-ink text-paper"
-                          : "hover:bg-paper-deep/75 text-ink"
-                      }`}
-                    >
-                      <div className="flex items-center justify-between font-mono text-[10px] uppercase tracking-[0.2em]">
-                        <span
-                          className={
-                            active ? "text-vermilion" : "text-ink-muted"
-                          }
+                    <div className="grid gap-4 border-t border-line p-5 sm:grid-cols-3">
+                      <div>
+                        <label htmlFor="channel" className={LABEL}>Where</label>
+                        <select
+                          id="channel"
+                          value={channel}
+                          onChange={(e) => {
+                            setChannel(e.target.value as DeliveryChannel);
+                            fire(0.4);
+                          }}
+                          className={SELECT}
                         >
-                          SPECIMEN {sp.code}
-                        </span>
-                        <span className="opacity-50">
-                          {sp.channel === "text_dm" ? "SMS" : "LIVE"}
-                        </span>
+                          {CHANNELS.map((c) => (
+                            <option key={c.id} value={c.id}>{c.label}</option>
+                          ))}
+                        </select>
                       </div>
-                      <div className="font-serif italic text-xl mt-1 leading-tight">
-                        {sp.title}
+                      <div>
+                        <label htmlFor="stage" className={LABEL}>You two are</label>
+                        <select
+                          id="stage"
+                          value={relationshipStage}
+                          onChange={(e) => {
+                            setRelationshipStage(e.target.value as RelationshipStage);
+                            fire(0.4);
+                          }}
+                          className={SELECT}
+                        >
+                          {STAGES.map((s) => (
+                            <option key={s.id} value={s.id}>{s.label}</option>
+                          ))}
+                        </select>
                       </div>
-                    </button>
-                  );
-                })}
-              </div>
-            </motion.section>
+                      <div>
+                        <label htmlFor="quote" className={LABEL}>Exact words (optional)</label>
+                        <input
+                          id="quote"
+                          type="text"
+                          value={explicitUtterance}
+                          onChange={(e) => setExplicitUtterance(e.target.value)}
+                          placeholder="We'll find it if empty"
+                          className="w-full rounded-field border border-line bg-lab-sunk px-3.5 py-2.5 text-sm text-fg placeholder:text-fg-faint transition-colors focus:border-signal focus:outline-none"
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="mt-6 flex flex-wrap items-center gap-3">
+                    <Button
+                      className="h-12 px-6 text-base"
+                      disabled={loading || narrative.trim().length < 2}
+                      onClick={() => void runIntake()}
+                    >
+                      {loading ? "Reading the signal..." : "Run analysis"}
+                      {!loading && <ArrowRight size={18} strokeWidth={1.75} />}
+                    </Button>
+                    {!hasValidKey && !loading && (
+                      <Button variant="quiet" className="h-12" onClick={runSimulator}>
+                        Try without a key
+                      </Button>
+                    )}
+                  </div>
+                </div>
+
+                <div className="self-start lg:sticky lg:top-24">
+                  <div className="overflow-hidden rounded-surface border border-line bg-lab-sunk">
+                    <SignalTrace
+                      tension={tension}
+                      pulseKey={pulse.key}
+                      pulseStrength={pulse.strength}
+                      scanning={loading}
+                      className="h-[280px] md:h-[440px]"
+                    />
+                  </div>
+                  <p className="mt-3 text-sm text-fg-muted">
+                    {loading
+                      ? "Isolating what she said and pulling the research."
+                      : "The trace reacts as you write and answer. It settles as the reading gets more certain."}
+                  </p>
+                </div>
+              </section>
+
+              <section className="relative mx-auto max-w-[1400px] px-4 pb-24 md:px-8">
+                <h2 className="text-xl font-semibold tracking-tight">Or start from a real case</h2>
+                <div className="mt-5 flex snap-x snap-mandatory gap-3 overflow-x-auto pb-2 lg:grid lg:grid-cols-4 lg:overflow-visible">
+                  {EXAMPLES.map((ex) => {
+                    const active = activeExample === ex.id;
+                    return (
+                      <button
+                        key={ex.id}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => {
+                          setActiveExample(ex.id);
+                          setNarrative(ex.narrative);
+                          setChannel(ex.channel);
+                          setRelationshipStage(ex.stage);
+                          setExplicitUtterance("");
+                          fire(0.8);
+                        }}
+                        className={`w-[78vw] max-w-[320px] shrink-0 snap-start rounded-surface border p-5 text-left transition-colors sm:w-[300px] lg:w-auto lg:max-w-none ${
+                          active
+                            ? "border-signal/50 bg-signal/[0.07]"
+                            : "border-line bg-lab-raised hover:border-line-strong"
+                        }`}
+                      >
+                        <span className="block text-lg font-medium leading-snug">{ex.title}</span>
+                        <span className="mt-2 line-clamp-3 text-sm leading-relaxed text-fg-muted">
+                          {ex.narrative}
+                        </span>
+                        <span className="mt-4 block text-xs text-fg-faint">
+                          {CHANNELS.find((c) => c.id === ex.channel)?.label}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
+            </motion.div>
           )}
 
-          {/* ---------------- ACT II: DARKROOM POLYGRAPH ---------------- */}
           {step === "INTERROGATION" && intakeData && (
-            <motion.section
-              key="act-interrogation"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.5 }}
-            >
-              <SpatialInterrogationStage
+            <motion.div key="questions" {...fade}>
+              <QuestionStage
                 intake={intakeData}
                 answers={answers}
                 liveRanked={livePreview?.rankedHypotheses ?? []}
                 liveAudit={livePreview?.audit ?? null}
                 loading={loading}
-                onSelectAnswer={(qId, optId) => {
+                trace={
+                  <SignalTrace
+                    tension={tension}
+                    pulseKey={pulse.key}
+                    pulseStrength={pulse.strength}
+                    scanning={loading}
+                    className="h-full"
+                  />
+                }
+                onSelectAnswer={(qId, optId, isUnknown) => {
                   setAnswers((prev) => ({ ...prev, [qId]: optId }));
-                  fireImpulse();
+                  // ponytail: spike size keys off "unknown" only; wire option likelihoods for a truer spike.
+                  fire(isUnknown ? 1.4 : 0.8);
                 }}
-                onHoverVector={setPullVector}
                 onCompileVerdict={() => void runVerdict()}
                 onAbort={handleReset}
               />
-            </motion.section>
+            </motion.div>
           )}
 
-          {/* ---------------- ACT III: X-RAY MONOGRAPH ---------------- */}
           {step === "VERDICT" && dossier && (
-            <motion.section
-              key="act-verdict"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              transition={{ duration: 0.55 }}
-            >
+            <motion.div key="verdict" {...fade}>
               <DossierView dossier={dossier} onReset={handleReset} />
-            </motion.section>
+            </motion.div>
           )}
         </AnimatePresence>
-      </div>
+      </main>
 
       <ProviderVaultModal
         isOpen={vaultOpen}

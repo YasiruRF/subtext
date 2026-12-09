@@ -1,37 +1,17 @@
-import type { Metadata } from "next";
-import {
-  Instrument_Serif,
-  Syne,
-  IBM_Plex_Mono
-} from "next/font/google";
+import type { Metadata, Viewport } from "next";
+import { GeistSans } from "geist/font/sans";
+import { GeistMono } from "geist/font/mono";
 import "./globals.css";
 
-const instrumentSerif = Instrument_Serif({
-  subsets: ["latin"],
-  weight: "400",
-  style: ["normal", "italic"],
-  variable: "--font-instrument-serif",
-  display: "swap"
-});
-
-const syne = Syne({
-  subsets: ["latin"],
-  weight: ["500", "700", "800"],
-  variable: "--font-syne",
-  display: "swap"
-});
-
-const plexMono = IBM_Plex_Mono({
-  subsets: ["latin"],
-  weight: ["400", "500"],
-  variable: "--font-plex-mono",
-  display: "swap"
-});
-
 export const metadata: Metadata = {
-  title: "S.U.B.T.E.X.T. — Forensic Pragmatics & Implicature Monograph",
+  title: "S.U.B.T.E.X.T. | What did she actually mean?",
   description:
-    "Neuro-symbolic Bayesian pragmatics polygraph translating interpersonal subtext via linguistics research, GitHub NLP corpora, and calibrated folklore."
+    "A Bayesian pragmatics engine that reads the subtext in what she said, backed by linguistics research and a few honest questions."
+};
+
+export const viewport: Viewport = {
+  themeColor: "#0B0C0E",
+  colorScheme: "dark"
 };
 
 export default function RootLayout({
@@ -40,11 +20,10 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html
-      lang="en"
-      className={`${instrumentSerif.variable} ${syne.variable} ${plexMono.variable}`}
-    >
-      <body className="min-h-screen antialiased">{children}</body>
+    <html lang="en" className={`${GeistSans.variable} ${GeistMono.variable}`}>
+      <body className="min-h-[100dvh] bg-lab font-sans text-fg antialiased">
+        {children}
+      </body>
     </html>
   );
 }

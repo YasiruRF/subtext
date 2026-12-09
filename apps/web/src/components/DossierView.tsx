@@ -1,17 +1,22 @@
 "use client";
 
-import React, { useRef, useState } from "react";
-import { motion } from "framer-motion";
+import { useState } from "react";
+import { motion, useReducedMotion } from "framer-motion";
+import {
+  ArrowUpRight,
+  Check,
+  Copy,
+  Link2,
+  RotateCcw,
+  X
+} from "lucide-react";
 import type {
   EvidenceCategory,
   ForensicDossier,
   ThreatLevel
 } from "@subtext/engine";
-import {
-  MagneticAction,
-  RegistrationMark,
-  RollingDigits
-} from "./EditorialPrimitives";
+import { Button, Counter } from "./LabPrimitives";
+import SignalTrace from "./SignalTrace";
 
 interface DossierViewProps {
   dossier: ForensicDossier;
@@ -19,612 +24,386 @@ interface DossierViewProps {
   onReset?: () => void;
 }
 
-function getThreatDesignation(threat: ThreatLevel): {
-  code: string;
-  title: string;
-  accentText: string;
-} {
-  switch (threat) {
-    case "BENIGN_LITERAL":
-      return {
-        code: "CLASS IV // BENIGN LITERAL CONGRUENCE",
-        title: "Zero Hidden Trap Detected",
-        accentText: "text-ink"
-      };
-    case "LOW_AMBIGUITY":
-      return {
-        code: "CLASS III // LOW PRAGMATIC DIVERGENCE",
-        title: "Mild Contextual Subtext",
-        accentText: "text-ink"
-      };
-    case "ELEVATED_IMPLICATURE":
-      return {
-        code: "CLASS II // ELEVATED GRICEAN IMPLICATURE",
-        title: "Indirect Relational Signal Active",
-        accentText: "text-vermilion"
-      };
-    case "CRITICAL_DIVERGENCE":
-      return {
-        code: "CLASS I // CRITICAL SUBTEXT DIVERGENCE",
-        title: "Severe Literal-to-Latent Inversion",
-        accentText: "text-vermilion"
-      };
-  }
-}
+const THREAT: Record<ThreatLevel, { title: string; hot: boolean }> = {
+  BENIGN_LITERAL: { title: "She meant it literally", hot: false },
+  LOW_AMBIGUITY: { title: "Mild subtext", hot: false },
+  ELEVATED_IMPLICATURE: { title: "There is a signal here", hot: true },
+  CRITICAL_DIVERGENCE: { title: "She meant the opposite", hot: true }
+};
+
+const EASE = [0.16, 1, 0.3, 1] as const;
 
 export default function DossierView({
   dossier,
   initialVotes = { accurate: 0, partial: 0, wrong: 0 },
   onReset
 }: DossierViewProps) {
-  const peelRef = useRef<HTMLDivElement>(null);
-  const [loupe, setLoupe] = useState({ x: 50, y: 50, active: false });
-  const [fullXrayLocked, setFullXrayLocked] = useState(false);
-
-  const [activeTab, setActiveTab] = useState<"all" | EvidenceCategory>("all");
+  const reduce = useReducedMotion();
+  const [tab, setTab] = useState<"all" | EvidenceCategory>("all");
   const [copiedLink, setCopiedLink] = useState(false);
-  const [copiedScriptIdx, setCopiedScriptIdx] = useState<number | null>(null);
+  const [copiedIdx, setCopiedIdx] = useState<number | null>(null);
   const [votes, setVotes] = useState(initialVotes);
   const [hasVoted, setHasVoted] = useState(false);
 
-  const designation = getThreatDesignation(dossier.audit.threatLevel);
+  const threat = THREAT[dossier.audit.threatLevel];
+  const audit = dossier.audit;
+  const evidence =
+    tab === "all" ? dossier.evidence : dossier.evidence.filter((e) => e.category === tab);
+  const protocols = [...dossier.tacticalProtocols].sort((a, b) => {
+    const rank = (c: string) =>
+      c === "OPTIMAL_RESPONSE" ? 0 : c === "FATAL_ERROR_AVOID" ? 2 : 1;
+    return rank(a.classification) - rank(b.classification);
+  });
 
-  const filteredEvidence =
-    activeTab === "all"
-      ? dossier.evidence
-      : dossier.evidence.filter((e) => e.category === activeTab);
+  const reveal = (delay = 0) =>
+    reduce
+      ? {}
+      : {
+          initial: { opacity: 0, y: 18 },
+          whileInView: { opacity: 1, y: 0 },
+          viewport: { once: true },
+          transition: { duration: 0.7, delay, ease: EASE }
+        };
 
-  const handlePeelMove = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (!peelRef.current) return;
-    const rect = peelRef.current.getBoundingClientRect();
-    const xPct = ((e.clientX - rect.left) / rect.width) * 100;
-    const yPct = ((e.clientY - rect.top) / rect.height) * 100;
-    setLoupe({ x: xPct, y: yPct, active: true });
-  };
-
-  const handleCopyShareLink = async () => {
-    const shareUrl = `${window.location.origin}/case/${dossier.caseId}`;
-    await navigator.clipboard.writeText(shareUrl);
+  const copyLink = async () => {
+    await navigator.clipboard.writeText(`${window.location.origin}/case/${dossier.caseId}`);
     setCopiedLink(true);
-    setTimeout(() => setCopiedLink(false), 2400);
+    setTimeout(() => setCopiedLink(false), 2200);
   };
 
-  const handleCopyScript = async (script: string, idx: number) => {
+  const copyScript = async (script: string, idx: number) => {
     await navigator.clipboard.writeText(script);
-    setCopiedScriptIdx(idx);
-    setTimeout(() => setCopiedScriptIdx(null), 2000);
+    setCopiedIdx(idx);
+    setTimeout(() => setCopiedIdx(null), 2000);
   };
 
-  const handlePeerVote = async (vote: "accurate" | "partial" | "wrong") => {
+  const vote = async (v: "accurate" | "partial" | "wrong") => {
     if (hasVoted) return;
     setHasVoted(true);
-    setVotes((prev) => ({ ...prev, [vote]: prev[vote] + 1 }));
+    setVotes((prev) => ({ ...prev, [v]: prev[v] + 1 }));
     try {
       const res = await fetch(`/api/cases/${dossier.caseId}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ vote })
+        body: JSON.stringify({ vote: v })
       });
       if (res.ok) {
-        const json = (await res.json()) as {
-          votes?: { accurate: number; partial: number; wrong: number };
-        };
+        const json = (await res.json()) as { votes?: typeof votes };
         if (json.votes) setVotes(json.votes);
       }
     } catch {
-      // Optimistic count preserved
+      // Keep optimistic count
     }
   };
 
-  const clipRadius = fullXrayLocked ? "150%" : loupe.active ? "175px" : "0px";
+  const TABS = [
+    ["all", "All", dossier.evidence.length],
+    ["research", "Research", audit.sourceCounts.research],
+    ["github", "Datasets", audit.sourceCounts.github],
+    ["article", "Essays", audit.sourceCounts.article],
+    ["meme", "Folklore", audit.sourceCounts.meme]
+  ] as const;
 
   return (
-    <article className="text-ink pb-20">
-      {/* Top Monograph Issue Strip */}
-      <div className="px-6 sm:px-12 py-4 hairline-b flex flex-wrap items-center justify-between gap-4 font-mono text-[10px] uppercase tracking-[0.2em]">
-        <div className="flex flex-wrap items-center gap-3">
-          <span className="text-vermilion font-medium">{dossier.caseId}</span>
-          <span className="opacity-30">/</span>
-          <span className={designation.accentText}>{designation.code}</span>
-          <span className="opacity-30 hidden sm:inline">/</span>
-          <span className="text-ink-muted hidden sm:inline">
-            ENGINE: {dossier.modelsConsulted.join(" + ")}
-          </span>
-        </div>
-
-        <div className="flex items-center gap-5">
-          <button
-            type="button"
-            onClick={handleCopyShareLink}
-            className="hover:text-vermilion transition-colors"
-          >
-            {copiedLink ? "[ PERMALINK COPIED ✓ ]" : "[ SHARE CASE FILE ↗ ]"}
-          </button>
-
+    <article className="mx-auto max-w-[1400px] px-4 pb-24 md:px-8">
+      {/* Toolbar */}
+      <div className="flex flex-wrap items-center justify-between gap-3 pt-6">
+        <span className="font-mono text-xs text-fg-muted">Case {dossier.caseId}</span>
+        <div className="flex items-center gap-2">
+          <Button variant="ghost" className="h-9 px-4" onClick={() => void copyLink()}>
+            {copiedLink ? <Check size={15} strokeWidth={1.75} /> : <Link2 size={15} strokeWidth={1.75} />}
+            {copiedLink ? "Link copied" : "Share"}
+          </Button>
           {onReset && (
-            <button
-              type="button"
-              onClick={onReset}
-              className="text-vermilion hover:underline"
-            >
-              [ NEW INTERCEPT + ]
-            </button>
+            <Button variant="ghost" className="h-9 px-4" onClick={onReset}>
+              <RotateCcw size={15} strokeWidth={1.75} />
+              New case
+            </Button>
           )}
         </div>
       </div>
 
-      {/* ===================================================================== */}
-      {/* HERO: INTERACTIVE X-RAY SUBTEXT PEEL STAGE                            */}
-      {/* ===================================================================== */}
-      <section
-        ref={peelRef}
-        onMouseMove={handlePeelMove}
-        onMouseLeave={() => setLoupe((p) => ({ ...p, active: false }))}
-        onClick={() => setFullXrayLocked((v) => !v)}
-        className="relative hairline-b cursor-crosshair select-none overflow-hidden"
-      >
-        {/* Layer A: Surface Archival Paper (What She Literally Said) */}
-        <div className="px-6 sm:px-12 py-14 sm:py-20 min-h-[340px] sm:min-h-[410px] flex flex-col justify-between bg-paper/75">
-          <div className="flex items-center justify-between font-mono text-[10px] uppercase tracking-[0.22em] text-ink-muted">
-            <span>FIG. 01 // SURFACE LEXICAL UTTERANCE (SWEEP CURSOR TO X-RAY PEEL)</span>
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                setFullXrayLocked((v) => !v);
+      {/* Hero: literal vs meant */}
+      <section className="grid gap-10 pt-10 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,0.75fr)] lg:gap-14 lg:pt-14">
+        <div>
+          <p className="text-sm text-fg-muted">She said</p>
+          <h1 className="mt-2 text-4xl font-semibold leading-[1.1] tracking-tighter text-fg-muted md:text-6xl">
+            {/* Inline background strike grows across wrapped lines in reading order. */}
+            <motion.span
+              style={{
+                backgroundImage: "linear-gradient(var(--signal), var(--signal))",
+                backgroundRepeat: "no-repeat",
+                backgroundPosition: "0 56%"
               }}
-              className="px-2.5 py-1 hairline-box hover:bg-ink hover:text-paper transition-colors"
+              initial={reduce ? false : { backgroundSize: "0% 3px" }}
+              animate={{ backgroundSize: "100% 3px" }}
+              transition={{ duration: 1.1, delay: 0.5, ease: EASE }}
             >
-              {fullXrayLocked ? "RESTORE SURFACE LAYER" : "LOCK FULL X-RAY"}
-            </button>
-          </div>
-
-          <div className="my-8 max-w-5xl">
-            <div className="font-mono text-[10px] uppercase tracking-[0.2em] text-ink-muted mb-2">
-              WHAT SHE SAID:
-            </div>
-            <h1 className="font-serif italic text-5xl sm:text-7xl md:text-8xl leading-[0.95] tracking-[-0.02em] text-ink">
               &ldquo;{dossier.extractedUtterance}&rdquo;
-            </h1>
-          </div>
+            </motion.span>
+          </h1>
 
-          <div className="flex items-center justify-between font-mono text-[10px] uppercase tracking-[0.18em] text-ink-muted">
-            <span>CLICK OR HOVER ANYWHERE ON SPECIMEN TO EXPOSE LATENT MEANING</span>
-            <RegistrationMark />
-          </div>
-        </div>
-
-        {/* Layer B: Darkroom Carbon X-Ray Subtext Layer (Clipped by Optical Loupe) */}
-        <div
-          style={{
-            clipPath: `circle(${clipRadius} at ${loupe.x}% ${loupe.y}%)`,
-            transition: fullXrayLocked
-              ? "clip-path 520ms cubic-bezier(0.16, 1, 0.3, 1)"
-              : "clip-path 75ms linear"
-          }}
-          className="pointer-events-none absolute inset-0 px-6 sm:px-12 py-14 sm:py-20 min-h-[340px] sm:min-h-[410px] flex flex-col justify-between bg-carbon text-paper"
-        >
-          <div className="flex items-center justify-between font-mono text-[10px] uppercase tracking-[0.22em] text-vermilion">
-            <span>X-RAY SUBTEXT LAYER // {dossier.winningHypothesis.label}</span>
-            <span>P = {(dossier.winningHypothesis.finalPosterior * 100).toFixed(1)}%</span>
-          </div>
-
-          <div className="my-8 max-w-5xl">
-            <div className="font-mono text-[10px] uppercase tracking-[0.2em] text-vermilion mb-2">
-              WHAT SHE ACTUALLY MEANT:
-            </div>
-            <p className="font-serif text-3xl sm:text-5xl md:text-6xl leading-[1.04] tracking-[-0.015em] text-paper">
+          <motion.div
+            initial={reduce ? false : { opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.8, delay: 1.1, ease: EASE }}
+            className="mt-10"
+          >
+            <p className="text-sm text-signal">She meant</p>
+            <p className="mt-2 max-w-[32ch] text-2xl font-medium leading-snug tracking-tight md:text-4xl">
               {dossier.executiveTranslation}
             </p>
-          </div>
-
-          <div className="flex items-center justify-between font-mono text-[10px] uppercase tracking-[0.18em] text-paper/50">
-            <span>CONFIDENCE LOCKED AT {dossier.audit.confidenceScore}%</span>
-            <span className="text-vermilion">+</span>
-          </div>
-        </div>
-      </section>
-
-      {/* ===================================================================== */}
-      {/* EDITORIAL TRANSCRIPT & DECODED TRANSLATION LEDGER (ALWAYS READABLE)   */}
-      {/* ===================================================================== */}
-      <section className="grid grid-cols-1 lg:grid-cols-12 hairline-b">
-        <div className="lg:col-span-5 px-6 sm:px-12 py-10 hairline-b lg:border-b-0 lg:hairline-r flex flex-col justify-between">
-          <div>
-            <div className="font-mono text-[10px] uppercase tracking-[0.2em] text-ink-muted mb-3">
-              01 / FIELD NARRATIVE SUBMITTED
-            </div>
-            <p className="font-serif text-2xl leading-[1.28] text-ink/90">
-              {dossier.rawNarrative}
-            </p>
-          </div>
-
-          {dossier.detectedSignals.length > 0 && (
-            <div className="mt-8 pt-5 hairline-t">
-              <div className="font-mono text-[10px] uppercase tracking-[0.18em] text-ink-muted mb-2.5">
-                DETECTED PRAGMATIC MARKERS
-              </div>
-              <div className="flex flex-wrap gap-2">
-                {dossier.detectedSignals.map((sig) => (
-                  <span
-                    key={sig.id}
-                    title={sig.academicBasis}
-                    className="px-2.5 py-1 hairline-box font-mono text-[10px] uppercase tracking-[0.12em] text-ink hover:bg-ink hover:text-paper transition-colors cursor-help"
-                  >
-                    {sig.code} // {sig.label}
-                  </span>
-                ))}
-              </div>
-            </div>
-          )}
+          </motion.div>
         </div>
 
-        <div className="lg:col-span-7 px-6 sm:px-12 py-10 space-y-6 bg-paper-deep/35">
-          <div className="flex items-center justify-between">
-            <span className="font-mono text-[10px] uppercase tracking-[0.2em] text-vermilion">
-              02 / DECODED PRAGMATIC TRANSLATION
-            </span>
-            <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-ink-muted">
-              {dossier.winningHypothesis.code}
-            </span>
-          </div>
-
-          <blockquote className="font-serif text-3xl sm:text-5xl leading-[1.08] text-ink">
-            {dossier.executiveTranslation}
-          </blockquote>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-6 hairline-t text-sm leading-relaxed text-ink/80">
-            <div>
-              <div className="font-mono text-[10px] uppercase tracking-[0.18em] text-ink-muted mb-1.5">
-                FORENSIC LINGUISTIC MECHANICS
-              </div>
-              <p>{dossier.clinicalAnalysis}</p>
-            </div>
-            <div>
-              <div className="font-mono text-[10px] uppercase tracking-[0.18em] text-vermilion mb-1.5">
-                MALE SUBJECT STANDING &amp; BLINDNESS AUDIT
-              </div>
-              <p>{dossier.situationalDiagnosis}</p>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* ===================================================================== */}
-      {/* ARCHITECTURAL CONFIDENCE & BAYESIAN SIMPLEX DRAFTING                  */}
-      {/* ===================================================================== */}
-      <section className="grid grid-cols-1 lg:grid-cols-12 hairline-b">
-        {/* Colossal Syne Display Confidence Figure */}
-        <div className="lg:col-span-5 px-6 sm:px-12 py-12 hairline-b lg:border-b-0 lg:hairline-r flex flex-col justify-between">
-          <div>
-            <div className="font-mono text-[10px] uppercase tracking-[0.2em] text-ink-muted">
-              03 / DETERMINISTIC CONFIDENCE INDEX
-            </div>
-
-            <div className="mt-4 flex items-baseline gap-2">
-              <RollingDigits
-                value={dossier.audit.confidenceScore}
-                className="font-display font-extrabold text-7xl sm:text-8xl md:text-9xl leading-[0.85] tracking-[-0.04em] text-ink"
+        <div className="self-start overflow-hidden rounded-surface border border-line bg-lab-raised">
+          <SignalTrace
+            tension={(1 - audit.normalizedCertainty) * 0.6}
+            className="h-[140px] border-b border-line bg-lab-sunk"
+          />
+          <div className="p-6">
+            <div className="flex items-baseline gap-1">
+              <Counter
+                value={audit.confidenceScore}
+                className="text-7xl font-semibold leading-none tracking-tighter md:text-8xl"
               />
-              <span className="font-serif italic text-4xl sm:text-5xl text-vermilion">
-                %
-              </span>
+              <span className="text-3xl font-semibold text-fg-muted">%</span>
             </div>
-
-            <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-ink-muted mt-3">
-              {designation.title}
+            <p className={`mt-2 text-base ${threat.hot ? "text-signal" : "text-fg"}`}>
+              {threat.title}
             </p>
-          </div>
-
-          {/* 4-Cell Swiss Calculus Audit Grid */}
-          <div className="grid grid-cols-2 hairline-t hairline-l mt-10 font-mono">
-            <div className="p-3.5 hairline-r hairline-b">
-              <div className="text-[9px] uppercase tracking-[0.18em] text-ink-muted">
-                SHANNON ENTROPY
-              </div>
-              <div className="text-base font-medium mt-1">
-                {dossier.audit.shannonEntropyBits.toFixed(2)} /{" "}
-                {dossier.audit.maxPossibleEntropyBits.toFixed(2)}b
-              </div>
-            </div>
-
-            <div className="p-3.5 hairline-r hairline-b">
-              <div className="text-[9px] uppercase tracking-[0.18em] text-ink-muted">
-                DOMINANCE Δ(H₁−H₂)
-              </div>
-              <div className="text-base font-medium mt-1">
-                +{(dossier.audit.dominanceMargin * 100).toFixed(1)}%
-              </div>
-            </div>
-
-            <div className="p-3.5 hairline-r hairline-b">
-              <div className="text-[9px] uppercase tracking-[0.18em] text-ink-muted">
-                AWARENESS FACTOR
-              </div>
-              <div className="text-base font-medium mt-1">
-                ×{dossier.audit.situationalAwarenessFactor.toFixed(2)}{" "}
-                <span className="text-[10px] text-vermilion">
-                  ({dossier.audit.unknownAnswersCount} UNK)
-                </span>
-              </div>
-            </div>
-
-            <div className="p-3.5 hairline-r hairline-b">
-              <div className="text-[9px] uppercase tracking-[0.18em] text-ink-muted">
-                MEME HYPERBOLE CUT
-              </div>
-              <div className="text-base font-medium mt-1">
-                0.35× (−65%)
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Ranked Bayesian Hypothesis Ruler Table */}
-        <div className="lg:col-span-7 px-6 sm:px-12 py-12">
-          <div className="flex items-center justify-between font-mono text-[10px] uppercase tracking-[0.2em] text-ink-muted mb-6">
-            <span>04 / BAYESIAN POSTERIOR DISTRIBUTION</span>
-            <span>∑ P(Hᵢ | E) = 1.000</span>
-          </div>
-
-          <div className="hairline-t">
-            {dossier.rankedHypotheses.map((hyp, idx) => {
-              const pct = Math.round(hyp.finalPosterior * 100);
-              const delta = Math.round(hyp.deltaFromPrior * 100);
-              return (
-                <div key={hyp.id} className="py-5 hairline-b space-y-2.5">
-                  <div className="flex flex-wrap items-baseline justify-between gap-2">
-                    <div className="flex items-baseline gap-3">
-                      <span className="font-mono text-[11px] text-ink-muted">
-                        0{idx + 1}
-                      </span>
-                      <h3 className="font-serif text-2xl sm:text-3xl leading-none">
-                        {hyp.label}
-                      </h3>
-                      {hyp.isLiteralBaseline && (
-                        <span className="font-mono text-[9px] uppercase tracking-[0.16em] px-2 py-0.5 hairline-box text-ink-muted">
-                          LITERAL BASELINE
-                        </span>
-                      )}
-                    </div>
-
-                    <div className="font-mono text-sm">
-                      <span
-                        className={`font-medium ${
-                          idx === 0 ? "text-vermilion" : "text-ink"
-                        }`}
-                      >
-                        {pct}%
-                      </span>
-                      <span className="text-xs text-ink-muted ml-2">
-                        ({delta >= 0 ? `+${delta}%` : `${delta}%`} vs prior)
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Architectural 1px Drafting Bar */}
-                  <div className="w-full h-[5px] bg-ink/10 overflow-hidden">
-                    <motion.div
-                      initial={{ width: 0 }}
-                      whileInView={{ width: `${Math.max(2, pct)}%` }}
-                      viewport={{ once: true }}
-                      transition={{
-                        duration: 0.9,
-                        delay: idx * 0.07,
-                        ease: [0.16, 1, 0.3, 1]
-                      }}
-                      className={`h-full ${
-                        idx === 0 ? "bg-vermilion" : "bg-ink"
-                      }`}
-                    />
-                  </div>
-
-                  <p className="text-xs text-ink-muted leading-relaxed">
-                    {hyp.decodedMeaning}
-                  </p>
-                </div>
-              );
-            })}
+            <dl className="mt-6 grid grid-cols-2 gap-x-6 gap-y-4 border-t border-line pt-5 text-sm">
+              <Stat label="Top reading" value={`${(dossier.winningHypothesis.finalPosterior * 100).toFixed(1)}%`} />
+              <Stat label="Lead over next" value={`+${(audit.dominanceMargin * 100).toFixed(1)}%`} />
+              <Stat label="Entropy" value={`${audit.shannonEntropyBits.toFixed(2)} / ${audit.maxPossibleEntropyBits.toFixed(2)} b`} />
+              <Stat label="Unknown answers" value={String(audit.unknownAnswersCount)} />
+            </dl>
           </div>
         </div>
       </section>
 
-      {/* ===================================================================== */}
-      {/* TACTICAL RESPONSE PROTOCOLS (HOVER-INVERTING SWISS LEDGER ROWS)       */}
-      {/* ===================================================================== */}
-      <section className="hairline-b">
-        <div className="px-6 sm:px-12 py-6 hairline-b flex items-center justify-between font-mono text-[10px] uppercase tracking-[0.2em] text-ink-muted">
-          <span>05 / TACTICAL RESPONSE PROTOCOLS &amp; SURVIVAL CALCULUS</span>
-          <span>CLICK OPTIMAL ROW TO COPY SCRIPT</span>
-        </div>
-
+      {/* Reading */}
+      <motion.section {...reveal()} className="mt-24 grid gap-10 border-t border-line pt-12 md:grid-cols-2 md:gap-14">
         <div>
-          {dossier.tacticalProtocols.map((prot, idx) => {
-            const isFatal = prot.classification === "FATAL_ERROR_AVOID";
-            const tag = isFatal
-              ? "PROHIBITED // FATAL ERROR"
-              : prot.classification === "OPTIMAL_RESPONSE"
-                ? "PROTOCOL α // OPTIMAL DEPLOYMENT"
-                : "PROTOCOL β // CALIBRATION PROBE";
+          <h2 className="text-2xl font-semibold tracking-tight">How we read it</h2>
+          <p className="mt-4 max-w-[62ch] leading-relaxed text-fg-muted">{dossier.clinicalAnalysis}</p>
+        </div>
+        <div>
+          <h2 className="text-2xl font-semibold tracking-tight">Where you stand</h2>
+          <p className="mt-4 max-w-[62ch] leading-relaxed text-fg-muted">{dossier.situationalDiagnosis}</p>
+        </div>
+        {dossier.detectedSignals.length > 0 && (
+          <div className="flex flex-wrap gap-2 md:col-span-2">
+            {dossier.detectedSignals.map((sig) => (
+              <span
+                key={sig.id}
+                title={sig.academicBasis}
+                className="cursor-help rounded-full border border-line px-3 py-1.5 text-sm text-fg-muted transition-colors hover:border-line-strong hover:text-fg"
+              >
+                {sig.label}
+              </span>
+            ))}
+          </div>
+        )}
+      </motion.section>
 
+      {/* What to say */}
+      <section className="mt-24">
+        <motion.h2 {...reveal()} className="text-3xl font-semibold tracking-tight md:text-4xl">
+          What to say next
+        </motion.h2>
+        <div className="mt-8 grid gap-4 md:grid-cols-2">
+          {protocols.map((p, i) => {
+            const fatal = p.classification === "FATAL_ERROR_AVOID";
+            const best = p.classification === "OPTIMAL_RESPONSE";
             return (
-              <div
-                key={idx}
-                onClick={() => {
-                  if (!isFatal) void handleCopyScript(prot.script, idx);
-                }}
-                className={`group grid grid-cols-1 lg:grid-cols-12 hairline-b px-6 sm:px-12 py-8 transition-colors duration-300 ${
-                  isFatal
-                    ? "bg-vermilion/[0.05] hover:bg-vermilion hover:text-paper"
-                    : "hover:bg-ink hover:text-paper cursor-pointer"
+              <motion.div
+                key={i}
+                {...reveal(i * 0.06)}
+                className={`flex flex-col justify-between gap-6 rounded-surface border p-6 ${
+                  best
+                    ? "border-signal/40 bg-signal/[0.07] md:col-span-2 md:p-8"
+                    : fatal
+                      ? "border-dashed border-line-strong"
+                      : "border-line bg-lab-raised"
                 }`}
               >
-                <div className="lg:col-span-3 flex flex-col justify-between pr-4">
-                  <span
-                    className={`font-mono text-[10px] uppercase tracking-[0.18em] ${
-                      isFatal
-                        ? "text-vermilion group-hover:text-paper"
-                        : "text-ink-muted group-hover:text-paper/70"
-                    }`}
-                  >
-                    {tag}
-                  </span>
-
-                  <div className="mt-3 lg:mt-6">
-                    <span className="font-display font-bold text-4xl sm:text-5xl leading-none">
-                      {prot.survivalProbability}%
+                <div>
+                  <div className="flex items-center justify-between gap-4 text-sm">
+                    <span className={best ? "text-signal" : "text-fg-muted"}>
+                      {best ? "Best move" : fatal ? "Do not say this" : "Safe probe"}
                     </span>
-                    <span className="block font-mono text-[9px] uppercase tracking-[0.18em] opacity-60 mt-1">
-                      SURVIVAL PROBABILITY
+                    <span className="font-mono tabular-nums text-fg-muted">
+                      {p.survivalProbability}% goes well
                     </span>
                   </div>
-                </div>
-
-                <div className="lg:col-span-6 mt-4 lg:mt-0 pr-6 flex items-center">
-                  <p className="font-serif text-2xl sm:text-3xl leading-[1.18]">
-                    {prot.script}
+                  <p
+                    className={`mt-4 leading-snug ${
+                      best ? "text-2xl font-medium md:text-3xl" : "text-xl"
+                    } ${fatal ? "text-fg-muted line-through decoration-signal/70" : ""}`}
+                  >
+                    {p.script}
+                  </p>
+                  <p className="mt-3 max-w-[62ch] text-sm leading-relaxed text-fg-muted">
+                    {p.predictedOutcome}
                   </p>
                 </div>
-
-                <div className="lg:col-span-3 mt-4 lg:mt-0 flex flex-col justify-between items-start lg:items-end text-left lg:text-right">
-                  <p className="text-xs opacity-75 leading-relaxed">
-                    {prot.predictedOutcome}
-                  </p>
-                  {!isFatal && (
-                    <span className="mt-3 font-mono text-[10px] uppercase tracking-[0.18em] text-vermilion group-hover:text-paper">
-                      {copiedScriptIdx === idx
-                        ? "[ COPIED TO CLIPBOARD ✓ ]"
-                        : "[ COPY SCRIPT ↗ ]"}
-                    </span>
-                  )}
-                </div>
-              </div>
+                {fatal ? (
+                  <span className="inline-flex items-center gap-1.5 text-sm text-fg-faint">
+                    <X size={15} strokeWidth={1.75} /> Not copyable
+                  </span>
+                ) : (
+                  <Button
+                    variant={best ? "primary" : "ghost"}
+                    className="self-start"
+                    onClick={() => void copyScript(p.script, i)}
+                  >
+                    {copiedIdx === i ? <Check size={15} strokeWidth={1.75} /> : <Copy size={15} strokeWidth={1.75} />}
+                    {copiedIdx === i ? "Copied" : "Copy line"}
+                  </Button>
+                )}
+              </motion.div>
             );
           })}
         </div>
       </section>
 
-      {/* ===================================================================== */}
-      {/* FOOTNOTE BIBLIOGRAPHY: RESEARCH, GITHUB, ARTICLES & MEME LORE         */}
-      {/* ===================================================================== */}
-      <section className="px-6 sm:px-12 py-12 hairline-b">
-        <div className="flex flex-wrap items-end justify-between gap-4 pb-6 hairline-b">
-          <div>
-            <div className="font-mono text-[10px] uppercase tracking-[0.2em] text-ink-muted">
-              06 / CORROBORATING LITERATURE &amp; FOLKLORE INDEX
-            </div>
-            <h2 className="font-serif italic text-4xl sm:text-5xl mt-1 leading-none">
-              Evidentiary Bibliography
-            </h2>
-          </div>
+      {/* Every reading */}
+      <section className="mt-24 grid gap-10 lg:grid-cols-[minmax(0,0.6fr)_minmax(0,1.4fr)] lg:gap-14">
+        <motion.div {...reveal()}>
+          <h2 className="text-3xl font-semibold tracking-tight md:text-4xl">
+            Every reading we weighed
+          </h2>
+          <p className="mt-4 max-w-[40ch] text-fg-muted">
+            Odds after your answers, and how far each moved from where it started.
+          </p>
+        </motion.div>
+        <ol className="space-y-8">
+          {dossier.rankedHypotheses.map((hyp, i) => {
+            const pct = Math.round(hyp.finalPosterior * 100);
+            const delta = Math.round(hyp.deltaFromPrior * 100);
+            return (
+              <motion.li key={hyp.id} {...reveal(i * 0.05)} className="grid grid-cols-[1fr_auto] gap-x-6">
+                <div className="min-w-0">
+                  <h3 className={`text-lg font-medium ${i === 0 ? "text-fg" : "text-fg/80"}`}>
+                    {hyp.label}
+                    {hyp.isLiteralBaseline && (
+                      <span className="ml-2 align-middle text-xs font-normal text-fg-muted">literal</span>
+                    )}
+                  </h3>
+                  <motion.div
+                    className={`mt-2 h-[3px] origin-left rounded-full ${i === 0 ? "bg-signal" : "bg-fg/35"}`}
+                    style={{ width: `${Math.max(2, pct)}%` }}
+                    initial={reduce ? false : { scaleX: 0 }}
+                    whileInView={{ scaleX: 1 }}
+                    viewport={{ once: true }}
+                    transition={{ duration: 0.9, delay: i * 0.07, ease: EASE }}
+                  />
+                  <p className="mt-3 max-w-[64ch] text-sm leading-relaxed text-fg-muted">
+                    {hyp.decodedMeaning}
+                  </p>
+                </div>
+                <div className="text-right">
+                  <div className={`text-3xl font-semibold tabular-nums tracking-tight ${i === 0 ? "text-signal" : ""}`}>
+                    {pct}%
+                  </div>
+                  <div className="font-mono text-xs tabular-nums text-fg-muted">
+                    {delta >= 0 ? `+${delta}` : delta} pts
+                  </div>
+                </div>
+              </motion.li>
+            );
+          })}
+        </ol>
+      </section>
 
-          <div className="flex flex-wrap gap-1.5 font-mono text-[10px] uppercase tracking-[0.16em]">
-            {(
-              [
-                ["all", `ALL [${dossier.evidence.length}]`],
-                ["research", `RESEARCH [${dossier.audit.sourceCounts.research}]`],
-                ["github", `GITHUB [${dossier.audit.sourceCounts.github}]`],
-                ["article", `ESSAYS [${dossier.audit.sourceCounts.article}]`],
-                ["meme", `MEME LORE [${dossier.audit.sourceCounts.meme}]`]
-              ] as const
-            ).map(([key, label]) => (
+      {/* Sources */}
+      <section className="mt-24">
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <h2 className="text-3xl font-semibold tracking-tight md:text-4xl">Sources</h2>
+          <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Filter sources">
+            {TABS.map(([key, label, count]) => (
               <button
                 key={key}
                 type="button"
-                onClick={() => setActiveTab(key)}
-                className={`px-3 py-1.5 hairline-box transition-colors ${
-                  activeTab === key
-                    ? "bg-ink text-paper"
-                    : "text-ink-muted hover:text-ink"
+                role="tab"
+                aria-selected={tab === key}
+                onClick={() => setTab(key)}
+                className={`rounded-full px-3.5 py-1.5 text-sm transition-colors ${
+                  tab === key ? "bg-fg text-lab" : "text-fg-muted hover:bg-fg/[0.06] hover:text-fg"
                 }`}
               >
-                {label}
+                {label} <span className="font-mono tabular-nums opacity-60">{count}</span>
               </button>
             ))}
           </div>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 hairline-l">
-          {filteredEvidence.map((item, idx) => (
-            <a
-              key={item.id}
-              href={item.url}
-              target="_blank"
-              rel="noreferrer"
-              className="group p-6 hairline-r hairline-b hover:bg-paper-deep/65 transition-colors flex flex-col justify-between"
-            >
-              <div>
-                <div className="flex items-center justify-between font-mono text-[10px] uppercase tracking-[0.18em] text-ink-muted mb-3">
-                  <span>
-                    [{String(idx + 1).padStart(2, "0")}] // {item.category} •
-                    WEIGHT {item.reliabilityWeight.toFixed(2)}×
-                  </span>
-                  <span className="text-vermilion group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform">
-                    ↗
-                  </span>
+        {evidence.length === 0 ? (
+          <p className="mt-8 rounded-surface border border-dashed border-line-strong p-8 text-center text-fg-muted">
+            No sources in this category for this case.
+          </p>
+        ) : (
+          <div className="mt-8 columns-1 gap-4 md:columns-2">
+            {evidence.map((item) => (
+              <a
+                key={item.id}
+                href={item.url}
+                target="_blank"
+                rel="noreferrer"
+                className="group mb-4 block break-inside-avoid rounded-surface border border-line bg-lab-raised p-5 transition-colors hover:border-line-strong"
+              >
+                <div className="flex items-start justify-between gap-4">
+                  <h3 className="text-base font-medium leading-snug group-hover:text-signal">
+                    {item.title}
+                  </h3>
+                  <ArrowUpRight
+                    size={16}
+                    strokeWidth={1.75}
+                    className="mt-0.5 shrink-0 text-fg-muted transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-signal"
+                  />
                 </div>
-
-                <h3 className="font-serif text-2xl leading-[1.15] group-hover:text-vermilion transition-colors">
-                  {item.title}
-                </h3>
-
-                <div className="font-mono text-[10px] text-ink-muted mt-1.5">
+                <p className="mt-1 text-xs text-fg-muted">
                   {item.sourceName}
-                  {item.year ? ` (${item.year})` : ""}
-                </div>
-
-                <p className="text-xs text-ink/75 leading-relaxed mt-3">
-                  {item.snippet}
+                  {item.year ? `, ${item.year}` : ""}
                 </p>
-              </div>
-            </a>
+                <p className="mt-3 text-sm leading-relaxed text-fg-muted">{item.snippet}</p>
+              </a>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* Feedback */}
+      <section className="mt-24 flex flex-col gap-6 rounded-surface border border-line bg-lab-raised p-6 md:flex-row md:items-center md:justify-between md:p-8">
+        <div>
+          <h2 className="text-xl font-semibold tracking-tight">Was this reading right?</h2>
+          <p className="mt-1 text-sm text-fg-muted">Your vote calibrates the engine for the next case.</p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {(
+            [
+              ["accurate", "Spot on"],
+              ["partial", "Partly"],
+              ["wrong", "Wrong"]
+            ] as const
+          ).map(([key, label]) => (
+            <Button key={key} variant="ghost" disabled={hasVoted} onClick={() => void vote(key)}>
+              {label}
+              <span className="font-mono tabular-nums text-fg-muted">{votes[key]}</span>
+            </Button>
           ))}
         </div>
       </section>
-
-      {/* ===================================================================== */}
-      {/* PEER-REVIEW CALIBRATION COLOPHON                                      */}
-      {/* ===================================================================== */}
-      <footer className="px-6 sm:px-12 py-10 flex flex-wrap items-center justify-between gap-6">
-        <div className="space-y-2">
-          <div className="font-mono text-[10px] uppercase tracking-[0.2em] text-ink-muted">
-            07 / EMPIRICAL CALIBRATION STAMP (SEND PERMALINK TO HER FOR VERIFICATION)
-          </div>
-          <div className="flex flex-wrap gap-2 font-mono text-[11px] uppercase tracking-[0.15em]">
-            <button
-              type="button"
-              disabled={hasVoted}
-              onClick={() => void handlePeerVote("accurate")}
-              className="px-4 py-2 hairline-box hover:bg-ink hover:text-paper disabled:opacity-50 transition-colors"
-            >
-              SPOT ON [{votes.accurate}]
-            </button>
-            <button
-              type="button"
-              disabled={hasVoted}
-              onClick={() => void handlePeerVote("partial")}
-              className="px-4 py-2 hairline-box hover:bg-ink hover:text-paper disabled:opacity-50 transition-colors"
-            >
-              PARTIAL [{votes.partial}]
-            </button>
-            <button
-              type="button"
-              disabled={hasVoted}
-              onClick={() => void handlePeerVote("wrong")}
-              className="px-4 py-2 hairline-box hover:bg-vermilion hover:text-paper disabled:opacity-50 transition-colors"
-            >
-              DEAD WRONG [{votes.wrong}]
-            </button>
-          </div>
-        </div>
-
-        {onReset && (
-          <MagneticAction variant="ink" onClick={onReset}>
-            <span>EXAMINE NEW SPECIMEN</span>
-            <span>↗</span>
-          </MagneticAction>
-        )}
-      </footer>
     </article>
+  );
+}
+
+function Stat({ label, value }: { label: string; value: string }) {
+  return (
+    <div>
+      <dt className="text-fg-muted">{label}</dt>
+      <dd className="mt-0.5 font-mono tabular-nums text-fg">{value}</dd>
+    </div>
   );
 }

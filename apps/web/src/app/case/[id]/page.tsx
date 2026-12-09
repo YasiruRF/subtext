@@ -16,32 +16,24 @@ export default async function SharedCasePage({
   }
 
   return (
-    <div className="min-h-screen bg-paper text-ink relative">
-      <div className="editorial-grain" />
-      <header className="relative z-20 px-6 sm:px-12 h-[76px] hairline-b flex items-center justify-between">
-        <div className="flex items-baseline gap-4">
-          <Link
-            href="/"
-            className="font-display font-extrabold text-base sm:text-lg tracking-[0.22em] uppercase"
-          >
+    <div className="relative min-h-[100dvh] overflow-x-clip">
+      <div className="grain" aria-hidden="true" />
+      <header className="sticky top-0 z-20 border-b border-line bg-lab/80 backdrop-blur-md">
+        <div className="mx-auto flex h-16 max-w-[1400px] items-center justify-between px-4 md:px-8">
+          <Link href="/" className="font-mono text-sm font-medium tracking-[0.2em]">
             S.U.B.T.E.X.T.
           </Link>
-          <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-ink-muted">
-            ARCHIVED MONOGRAPH // {record.storageBackend.toUpperCase()}
-          </span>
+          <Link
+            href="/"
+            className="inline-flex h-9 items-center rounded-full bg-signal px-4 text-sm font-medium text-lab transition-colors hover:bg-signal-hover"
+          >
+            Read your own
+          </Link>
         </div>
-
-        <Link
-          href="/"
-          className="font-mono text-[10px] uppercase tracking-[0.18em] py-1.5 px-3 hairline-box hover:bg-ink hover:text-paper transition-colors"
-        >
-          ← NEW SPECIMEN INTERCEPT
-        </Link>
       </header>
-
-      <div className="relative z-10">
+      <main>
         <DossierView dossier={record.dossier} initialVotes={record.votes} />
-      </div>
+      </main>
     </div>
   );
 }
