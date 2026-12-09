@@ -9,31 +9,33 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
+        // Night broadcast palette: deep weather-map navy + one storm orange.
         lab: {
-          DEFAULT: "#0B0C0E",
-          raised: "#121418",
-          sunk: "#08090B"
+          DEFAULT: "#0A0E17",
+          raised: "#111726",
+          sunk: "#070A11"
         },
         fg: {
-          DEFAULT: "#ECEAE4",
-          muted: "#979DA6",
-          faint: "#6E747E"
+          DEFAULT: "#E8EDF3",
+          muted: "#97A3B6",
+          faint: "#68758C"
         },
         signal: {
-          DEFAULT: "#F0503C",
-          hover: "#FF6450"
+          DEFAULT: "#FF5B2E",
+          hover: "#FF7449"
         },
         line: {
-          DEFAULT: "rgb(236 234 228 / 0.09)",
-          strong: "rgb(236 234 228 / 0.18)"
+          DEFAULT: "rgb(232 237 243 / 0.1)",
+          strong: "rgb(232 237 243 / 0.2)"
         }
       },
       fontFamily: {
         sans: ["var(--font-geist-sans)", "system-ui", "sans-serif"],
-        mono: ["var(--font-geist-mono)", "ui-monospace", "monospace"]
+        mono: ["var(--font-geist-mono)", "ui-monospace", "monospace"],
+        display: ["var(--font-display)", "var(--font-geist-sans)", "sans-serif"]
       },
       borderRadius: {
-        // Shape rule: surfaces 14px, inputs 10px, buttons/chips full pill.
+        // Shape rule: surfaces 14px, inputs 10px, buttons/chips/keys full pill.
         surface: "14px",
         field: "10px"
       }

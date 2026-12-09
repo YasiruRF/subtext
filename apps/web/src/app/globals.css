@@ -2,17 +2,17 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Z-index scale: header 20, drawer 50, grain 60. */
+/* Z-index scale: map 0, content 10, header 20, progress 30, drawer 50, grain 60. */
 
 :root {
-  --signal: #f0503c;
-  --fg: #eceae4;
+  --signal: #ff5b2e;
+  --fg: #e8edf3;
   color-scheme: dark;
 }
 
 html,
 body {
-  background-color: #0b0c0e;
+  background-color: #0a0e17;
   color: var(--fg);
   font-feature-settings: "ss01" 1, "cv11" 1;
 }
@@ -23,19 +23,20 @@ body {
   position: fixed;
   inset: 0;
   z-index: 60;
-  opacity: 0.05;
+  opacity: 0.06;
   mix-blend-mode: overlay;
   background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 220 220' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 }
 
-/* Soft red bloom behind the hero, cheap static gradient. */
-.bloom {
+/* Darkens the map under text so copy always clears AA contrast. */
+.map-scrim {
   pointer-events: none;
-  position: absolute;
+  position: fixed;
   inset: 0;
+  z-index: 1;
   background:
-    radial-gradient(60% 50% at 78% 8%, rgb(240 80 60 / 0.09), transparent 70%),
-    radial-gradient(40% 40% at 10% 0%, rgb(236 234 228 / 0.04), transparent 70%);
+    linear-gradient(90deg, rgb(10 14 23 / 0.82) 0%, rgb(10 14 23 / 0.45) 55%, rgb(10 14 23 / 0.15) 100%),
+    linear-gradient(0deg, rgb(10 14 23 / 0.7) 0%, transparent 40%);
 }
 
 .field-reset {
@@ -47,17 +48,17 @@ body {
 }
 
 .field-reset::placeholder {
-  color: #6e747e;
+  color: #68758c;
 }
 
 :focus-visible {
   outline: 2px solid var(--signal);
-  outline-offset: 2px;
+  outline-offset: 3px;
 }
 
 ::selection {
   background: var(--signal);
-  color: #0b0c0e;
+  color: #0a0e17;
 }
 
 ::-webkit-scrollbar {
@@ -68,15 +69,23 @@ body {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: rgb(236 234 228 / 0.14);
+  background: rgb(232 237 243 / 0.16);
   border-radius: 999px;
 }
 
-select.field-select {
-  appearance: none;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23979DA6' stroke-width='2'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
-  background-repeat: no-repeat;
-  background-position: right 0.9rem center;
+/* Broadcast ticker: the one marquee on the site. */
+.ticker {
+  display: flex;
+  width: max-content;
+  animation: ticker 48s linear infinite;
+}
+.ticker-wrap:hover .ticker {
+  animation-play-state: paused;
+}
+@keyframes ticker {
+  to {
+    transform: translateX(-50%);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -85,5 +94,8 @@ select.field-select {
   *::after {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
+  }
+  .ticker {
+    animation: none !important;
   }
 }

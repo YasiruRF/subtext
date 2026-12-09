@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { AlertCircle, ArrowRight, Settings2 } from "lucide-react";
+import { AlertCircle, ArrowLeft, ArrowRight, ArrowUpRight, Settings2 } from "lucide-react";
 import {
   evaluateBayesianDiagnostic,
   type DeliveryChannel,
@@ -11,7 +11,8 @@ import {
   type ForensicDossier,
   type IntakeExtractionResult,
   type QuestionAnswer,
-  type RelationshipStage
+  type RelationshipStage,
+  type ThreatLevel
 } from "@subtext/engine";
 import { PROVIDER_CATALOG } from "@subtext/ai-router";
 import ProviderVaultModal, {
@@ -21,12 +22,12 @@ import ProviderVaultModal, {
 } from "./ProviderVaultModal";
 import QuestionStage from "./QuestionStage";
 import DossierView from "./DossierView";
-import SignalTrace from "./SignalTrace";
-import { Button } from "./LabPrimitives";
+import PressureMap from "./PressureMap";
+import { Button, Kbd, OptionRows, ScrambleText, optionKeyIndex } from "./LabPrimitives";
 
 interface ExampleCase {
   id: string;
-  title: string;
+  quote: string;
   channel: DeliveryChannel;
   stage: RelationshipStage;
   narrative: string;
@@ -35,7 +36,7 @@ interface ExampleCase {
 const EXAMPLES: ReadonlyArray<ExampleCase> = [
   {
     id: "sushi",
-    title: "“Do whatever you want.”",
+    quote: "Okay, do whatever you want.",
     channel: "in_person",
     stage: "committed",
     narrative:
@@ -43,7 +44,7 @@ const EXAMPLES: ReadonlyArray<ExampleCase> = [
   },
   {
     id: "ok",
-    title: "“ok.” with a period",
+    quote: "ok.",
     channel: "text_dm",
     stage: "committed",
     narrative:
@@ -51,7 +52,7 @@ const EXAMPLES: ReadonlyArray<ExampleCase> = [
   },
   {
     id: "chloe",
-    title: "“Oh nice, who's Chloe?”",
+    quote: "Oh nice, who's Chloe?",
     channel: "in_person",
     stage: "early_dating",
     narrative:
@@ -59,7 +60,7 @@ const EXAMPLES: ReadonlyArray<ExampleCase> = [
   },
   {
     id: "shift",
-    title: "“Anything you pick sounds great!”",
+    quote: "Anything you pick sounds great!",
     channel: "text_dm",
     stage: "long_term_married",
     narrative:
@@ -68,44 +69,53 @@ const EXAMPLES: ReadonlyArray<ExampleCase> = [
 ];
 
 const CHANNELS: ReadonlyArray<{ id: DeliveryChannel; label: string }> = [
-  { id: "in_person", label: "In person" },
-  { id: "text_dm", label: "Text or DM" },
-  { id: "phone_video", label: "Call or video" },
-  { id: "voice_note_transcript", label: "Voice note" }
+  { id: "in_person", label: "Face to face" },
+  { id: "text_dm", label: "Over text" },
+  { id: "phone_video", label: "On a call" },
+  { id: "voice_note_transcript", label: "In a voice note" }
 ];
 
 const STAGES: ReadonlyArray<{ id: RelationshipStage; label: string }> = [
   { id: "early_dating", label: "Early dating" },
-  { id: "committed", label: "Committed" },
-  { id: "long_term_married", label: "Married or long-term" },
-  { id: "situationship", label: "Situationship" },
-  { id: "friend_colleague", label: "Friend or colleague" }
+  { id: "committed", label: "Together" },
+  { id: "long_term_married", label: "Married, or close to it" },
+  { id: "situationship", label: "A situationship" },
+  { id: "friend_colleague", label: "Friends, or work" }
 ];
 
-const STEPS = ["Story", "Questions", "Reading"] as const;
-type Step = "INTAKE" | "INTERROGATION" | "VERDICT";
-const STEP_INDEX: Record<Step, number> = { INTAKE: 0, INTERROGATION: 1, VERDICT: 2 };
+type Screen = "cover" | "story" | "where" | "who" | "words" | "questions" | "forecast";
+const INTAKE: ReadonlyArray<Screen> = ["story", "where", "who", "words"];
 
-const SELECT =
-  "field-select w-full rounded-field border border-line bg-lab-sunk py-2.5 pl-3.5 pr-9 text-sm text-fg transition-colors focus:border-signal focus:outline-none";
-const LABEL = "mb-2 block text-sm text-fg-muted";
+const THREAT_TENSION: Record<ThreatLevel, number> = {
+  BENIGN_LITERAL: 0.08,
+  LOW_AMBIGUITY: 0.35,
+  ELEVATED_IMPLICATURE: 0.72,
+  CRITICAL_DIVERGENCE: 1
+};
+
+/** Best guess at the quoted line inside the story, for the loading screen. */
+function guessQuote(narrative: string, explicit: string) {
+  if (explicit.trim()) return explicit.trim();
+  // Her reply is usually the last quoted line in the story.
+  const all = [...narrative.matchAll(/["“]([^"”]{2,90})["”]/g)];
+  return all.at(-1)?.[1] ?? narrative.slice(0, 60);
+}
 
 export default function DiagnosticConsole() {
   const reduce = useReducedMotion();
   const [vault, setVault] = useState<VaultState>(DEFAULT_VAULT_STATE);
   const [vaultOpen, setVaultOpen] = useState(false);
 
-  const [narrative, setNarrative] = useState(EXAMPLES[0]!.narrative);
-  const [activeExample, setActiveExample] = useState<string>(EXAMPLES[0]!.id);
+  const [screen, setScreen] = useState<Screen>("cover");
+  const [narrative, setNarrative] = useState("");
   const [explicitUtterance, setExplicitUtterance] = useState("");
-  const [channel, setChannel] = useState<DeliveryChannel>("in_person");
-  const [relationshipStage, setRelationshipStage] =
-    useState<RelationshipStage>("committed");
+  const [channel, setChannel] = useState<DeliveryChannel | undefined>();
+  const [relationshipStage, setRelationshipStage] = useState<RelationshipStage | undefined>();
 
   const [pulse, setPulse] = useState({ key: 0, strength: 0.9 });
-  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const storyRef = useRef<HTMLTextAreaElement>(null);
+  const wordsRef = useRef<HTMLInputElement>(null);
 
-  const [step, setStep] = useState<Step>("INTAKE");
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -124,14 +134,23 @@ export default function DiagnosticConsole() {
     }
   }, []);
 
+  // Focus the field on text screens, Typeform-style.
   useEffect(() => {
-    const el = textareaRef.current;
-    if (!el) return;
-    el.style.height = "auto";
-    el.style.height = `${Math.max(176, el.scrollHeight)}px`;
-  }, [narrative, step]);
+    const t = window.setTimeout(() => {
+      if (screen === "story") storyRef.current?.focus();
+      if (screen === "words") wordsRef.current?.focus();
+    }, 450);
+    return () => window.clearTimeout(t);
+  }, [screen]);
 
   const fire = (strength = 0.9) => setPulse((p) => ({ key: p.key + 1, strength }));
+
+  const go = (next: Screen) => {
+    setScreen(next);
+    setErrorMsg(null);
+    window.scrollTo({ top: 0 });
+    fire(0.5);
+  };
 
   const handleSaveVault = (next: VaultState) => {
     setVault(next);
@@ -163,21 +182,26 @@ export default function DiagnosticConsole() {
     PROVIDER_CATALOG.find((p) => p.id === vault.primary.provider)?.name ??
     vault.primary.provider;
 
-  const tension = livePreview ? 1 - livePreview.audit.normalizedCertainty : 0.28;
+  const tension =
+    screen === "forecast" && dossier
+      ? THREAT_TENSION[dossier.audit.threatLevel]
+      : livePreview
+        ? 1 - livePreview.audit.normalizedCertainty
+        : 0.22 + Math.min(0.35, narrative.length / 1400);
+
+  // ponytail: a joke barometer, not a measurement. 1018 hPa is calm, ~975 hPa is a hurricane.
+  const pressure = Math.round(1018 - tension * 44);
 
   const runIntake = async (overrideVault?: VaultState) => {
     const activeVault = overrideVault ?? vault;
     if (activeVault.primary.provider !== "heuristic" && !activeVault.primary.apiKey?.trim()) {
-      setVaultOpen(true);
-      setErrorMsg(
-        "Add an API key for your provider, or run the offline simulator with no key."
-      );
+      setErrorMsg("No forecast without an engine. Add an API key, or use the offline simulator.");
       return;
     }
 
     setErrorMsg(null);
     setLoading(true);
-    fire(1.2);
+    fire(1.4);
 
     try {
       const res = await fetch("/api/analyze/intake", {
@@ -186,8 +210,8 @@ export default function DiagnosticConsole() {
         body: JSON.stringify({
           narrative,
           explicitUtterance: explicitUtterance.trim() || undefined,
-          channel,
-          relationshipStage,
+          channel: channel ?? "in_person",
+          relationshipStage: relationshipStage ?? "committed",
           primaryCredential: activeVault.primary,
           secondaryCredential: activeVault.enableCouncil ? activeVault.secondary : null
         })
@@ -199,19 +223,15 @@ export default function DiagnosticConsole() {
         signals?: DetectedSignal[];
         evidence?: EvidenceSource[];
       };
-
-      if (!res.ok || !json.intake) {
-        throw new Error(json.error || "The analysis could not start.");
-      }
+      if (!res.ok || !json.intake) throw new Error(json.error || "The forecast could not start.");
 
       setIntakeData(json.intake);
       setSignals(json.signals ?? []);
       setEvidence(json.evidence ?? []);
       setAnswers({});
-      setStep("INTERROGATION");
-      window.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" });
+      go("questions");
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "The analysis could not start.");
+      setErrorMsg(err instanceof Error ? err.message : "The forecast could not start.");
     } finally {
       setLoading(false);
     }
@@ -221,20 +241,19 @@ export default function DiagnosticConsole() {
     if (!intakeData) return;
     setErrorMsg(null);
     setLoading(true);
-    fire(1.2);
+    fire(1.4);
 
     try {
       const answerList: QuestionAnswer[] = Object.entries(answers).map(
         ([questionId, optionId]) => ({ questionId, optionId })
       );
-
       const res = await fetch("/api/analyze/verdict", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           narrative,
-          channel,
-          relationshipStage,
+          channel: channel ?? "in_person",
+          relationshipStage: relationshipStage ?? "committed",
           intake: intakeData,
           signals,
           evidence,
@@ -242,18 +261,13 @@ export default function DiagnosticConsole() {
           primaryCredential: vault.primary
         })
       });
-
       const json = (await res.json()) as { error?: string; dossier?: ForensicDossier };
-
-      if (!res.ok || !json.dossier) {
-        throw new Error(json.error || "The reading could not be built.");
-      }
+      if (!res.ok || !json.dossier) throw new Error(json.error || "The forecast could not be issued.");
 
       setDossier(json.dossier);
-      setStep("VERDICT");
-      window.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" });
+      go("forecast");
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "The reading could not be built.");
+      setErrorMsg(err instanceof Error ? err.message : "The forecast could not be issued.");
     } finally {
       setLoading(false);
     }
@@ -268,95 +282,157 @@ export default function DiagnosticConsole() {
     void runIntake(simVault);
   };
 
-  const handleReset = () => {
-    setStep("INTAKE");
+  const reset = () => {
     setDossier(null);
     setIntakeData(null);
     setAnswers({});
-    setErrorMsg(null);
-    fire(0.6);
+    go("cover");
   };
 
-  const stepIdx = STEP_INDEX[step];
-  const fade = reduce
+  const loadExample = (ex: ExampleCase) => {
+    setNarrative(ex.narrative);
+    setChannel(ex.channel);
+    setRelationshipStage(ex.stage);
+    setExplicitUtterance("");
+    fire(1);
+    go("story");
+  };
+
+  const intakeIdx = INTAKE.indexOf(screen);
+  const back = () => {
+    if (intakeIdx > 0) go(INTAKE[intakeIdx - 1]!);
+    else go("cover");
+  };
+
+  // One keyboard handler for the whole intake, Typeform-style.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (vaultOpen || loading) return;
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      const typing = tag === "INPUT" || tag === "TEXTAREA";
+
+      if (screen === "cover" && e.key === "Enter" && !typing) {
+        e.preventDefault();
+        go("story");
+      } else if (screen === "where" || screen === "who") {
+        if (typing) return;
+        const i = optionKeyIndex(e);
+        const list = screen === "where" ? CHANNELS : STAGES;
+        const opt = list[i];
+        if (opt) pick(screen, opt.id);
+        else if (e.key === "Enter") {
+          const chosen = screen === "where" ? channel : relationshipStage;
+          if (chosen) go(screen === "where" ? "who" : "words");
+        }
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+
+  const advanceTimer = useRef<number>();
+  useEffect(() => () => window.clearTimeout(advanceTimer.current), []);
+
+  const pick = (which: "where" | "who", id: string) => {
+    if (which === "where") setChannel(id as DeliveryChannel);
+    else setRelationshipStage(id as RelationshipStage);
+    fire(0.7);
+    window.clearTimeout(advanceTimer.current);
+    advanceTimer.current = window.setTimeout(() => go(which === "where" ? "who" : "words"), 420);
+  };
+
+  const progress =
+    intakeIdx >= 0
+      ? (intakeIdx + 1) / (INTAKE.length + 1)
+      : screen === "questions" && intakeData
+        ? (Object.keys(answers).length + 1) / (intakeData.questions.length + 1)
+        : screen === "forecast"
+          ? 1
+          : 0;
+
+  const screenMotion = reduce
     ? { initial: false as const, animate: { opacity: 1 }, exit: { opacity: 0 } }
     : {
-        initial: { opacity: 0, y: 12 },
-        animate: { opacity: 1, y: 0 },
-        exit: { opacity: 0, y: -8 },
-        transition: { duration: 0.45, ease: [0.16, 1, 0.3, 1] as const }
+        initial: { opacity: 0, y: 60, filter: "blur(8px)" },
+        animate: { opacity: 1, y: 0, filter: "blur(0px)" },
+        exit: { opacity: 0, y: -40, filter: "blur(6px)" },
+        transition: { duration: 0.65, ease: [0.16, 1, 0.3, 1] as const }
       };
+
+  const SHELL = "relative z-10 mx-auto flex min-h-[100dvh] max-w-[1400px] flex-col justify-center px-5 pb-20 pt-28 md:px-10";
+  const QUESTION = "font-display text-[clamp(2.3rem,5.6vw,5.2rem)] font-semibold leading-[0.98] tracking-[-0.035em]";
+  const HELP = "mt-4 max-w-[52ch] text-lg leading-relaxed text-fg-muted";
 
   return (
     <div className="relative min-h-[100dvh] overflow-x-clip">
+      <PressureMap
+        tension={tension}
+        pulseKey={pulse.key}
+        pulseStrength={pulse.strength}
+        scanning={loading}
+        className="fixed inset-0 z-0 h-[100dvh] w-full"
+      />
+      <div className="map-scrim" aria-hidden="true" />
       <div className="grain" aria-hidden="true" />
 
-      <header className="sticky top-0 z-20 border-b border-line bg-lab/80 backdrop-blur-md">
-        <div className="mx-auto flex h-16 max-w-[1400px] items-center justify-between gap-4 px-4 md:px-8">
-          <button
-            type="button"
-            onClick={handleReset}
-            className="font-mono text-sm font-medium tracking-[0.2em]"
-          >
-            S.U.B.T.E.X.T.
+      <motion.div
+        aria-hidden="true"
+        className="fixed inset-x-0 top-0 z-30 h-[3px] origin-left bg-signal"
+        initial={false}
+        animate={{ scaleX: progress }}
+        transition={{ type: "spring", stiffness: 120, damping: 24 }}
+      />
+
+      <header className="fixed inset-x-0 top-0 z-20 bg-gradient-to-b from-lab via-lab/80 to-transparent pb-4">
+        <div className="mx-auto flex h-16 max-w-[1400px] items-center justify-between gap-4 px-5 md:px-10">
+          <button type="button" onClick={reset} className="group flex items-baseline gap-3 text-left">
+            <span className="font-mono text-sm font-medium tracking-[0.2em]">S.U.B.T.E.X.T.</span>
+            <span className="hidden text-sm text-fg-muted transition-colors group-hover:text-fg md:inline">
+              The Emotional Weather Service
+            </span>
           </button>
-
-          <ol className="hidden items-center gap-1 text-sm md:flex" aria-label="Progress">
-            {STEPS.map((label, i) => (
-              <li
-                key={label}
-                aria-current={i === stepIdx ? "step" : undefined}
-                className={`rounded-full px-3 py-1 transition-colors ${
-                  i === stepIdx
-                    ? "bg-fg/[0.08] text-fg"
-                    : i < stepIdx
-                      ? "text-fg-muted"
-                      : "text-fg-faint"
-                }`}
-              >
-                {label}
-              </li>
-            ))}
-          </ol>
-
           <button
             type="button"
             onClick={() => setVaultOpen(true)}
-            className="inline-flex h-9 items-center gap-2 rounded-full border border-line px-3.5 text-sm text-fg-muted transition-colors hover:border-line-strong hover:text-fg"
+            className="inline-flex h-9 items-center gap-2 rounded-full border border-line bg-lab/60 px-3.5 text-sm text-fg-muted backdrop-blur-md transition-colors hover:border-line-strong hover:text-fg"
           >
-            <span
-              aria-hidden="true"
-              className={`h-1.5 w-1.5 rounded-full ${hasValidKey ? "bg-fg" : "animate-pulse bg-signal"}`}
-            />
-            <span className="max-w-[16ch] truncate">
-              {hasValidKey ? providerName : "Add a key"}
-            </span>
+            <span className="max-w-[18ch] truncate">{hasValidKey ? providerName : "Add an engine"}</span>
             <Settings2 size={15} strokeWidth={1.75} />
           </button>
         </div>
       </header>
 
+      {/* Barometer readout: decorative, tied to the live tension. */}
+      {screen !== "forecast" && (
+        <div aria-hidden="true" className="pointer-events-none fixed bottom-6 right-6 z-20 hidden text-right font-mono text-xs text-fg-muted md:block">
+          <div className="text-2xl tabular-nums text-fg">{pressure} hPa</div>
+          <div className="mt-1">
+            {tension > 0.7 ? "Pressure falling fast" : tension > 0.4 ? "Pressure falling" : "Pressure steady"}
+          </div>
+        </div>
+      )}
+
       <AnimatePresence>
         {errorMsg && (
           <motion.div
-            initial={{ opacity: 0, y: -6 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -6 }}
             role="alert"
-            className="mx-auto mt-4 max-w-[1400px] px-4 md:px-8"
+            initial={{ opacity: 0, y: -10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -10 }}
+            className="fixed inset-x-0 top-20 z-20 mx-auto w-[min(92vw,720px)]"
           >
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-surface border border-signal/40 bg-signal/10 px-4 py-3 text-sm">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-surface border border-signal/50 bg-lab/90 px-4 py-3 text-sm backdrop-blur-md">
               <span className="inline-flex items-center gap-2">
                 <AlertCircle size={16} strokeWidth={1.75} className="shrink-0 text-signal" />
                 {errorMsg}
               </span>
               {!hasValidKey && (
-                <div className="flex items-center gap-2">
+                <div className="flex gap-2">
                   <Button variant="ghost" className="h-9 px-4" onClick={() => setVaultOpen(true)}>
                     Add key
                   </Button>
                   <Button className="h-9 px-4" onClick={runSimulator}>
-                    Run simulator
+                    Use simulator
                   </Button>
                 </div>
               )}
@@ -365,189 +441,219 @@ export default function DiagnosticConsole() {
         )}
       </AnimatePresence>
 
-      <main className="relative">
+      {/* Loading: the barometer reads her words. */}
+      <AnimatePresence>
+        {loading && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            role="status"
+            className="fixed inset-0 z-40 flex flex-col justify-center bg-lab/70 px-5 backdrop-blur-[2px] md:px-10"
+          >
+            <div className="mx-auto w-full max-w-[1400px]">
+              <p className="text-lg text-fg-muted">
+                {screen === "questions" ? "Running the models" : "Reading the barometer"}
+              </p>
+              <p className="mt-4 max-w-[18ch] break-words font-display text-[clamp(2.6rem,8vw,7.5rem)] font-semibold leading-[0.95] tracking-[-0.04em]">
+                &ldquo;
+                <ScrambleText
+                  text={
+                    screen === "questions" && intakeData
+                      ? intakeData.extractedUtterance
+                      : guessQuote(narrative, explicitUtterance)
+                  }
+                />
+                &rdquo;
+              </p>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      <main className="relative z-10">
         <AnimatePresence mode="wait">
-          {step === "INTAKE" && (
-            <motion.div key="intake" {...fade}>
-              <div className="bloom" aria-hidden="true" />
-              <section className="relative mx-auto grid max-w-[1400px] gap-10 px-4 pb-16 pt-10 md:px-8 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)] lg:gap-14 lg:pt-16">
-                <div className="min-w-0">
-                  <h1 className="text-5xl font-semibold leading-[1.02] tracking-tighter md:text-6xl">
-                    What did she <span className="text-signal">actually</span> mean?
-                  </h1>
-                  <p className="mt-5 max-w-[48ch] text-lg leading-relaxed text-fg-muted">
-                    Tell the story. We ask a few questions, weigh the evidence, and give you a straight reading.
+          {screen === "cover" && (
+            <motion.div key="cover" {...screenMotion}>
+              <section className="relative z-10 mx-auto flex min-h-[100dvh] max-w-[1400px] flex-col justify-end px-5 pb-16 pt-28 md:px-10 md:pb-20">
+                <h1 className="font-display text-[clamp(3.4rem,10.5vw,10.5rem)] font-bold leading-[0.86] tracking-[-0.055em]">
+                  Is it fine,
+                  <br />
+                  or is it <span className="text-signal">fine</span>?
+                </h1>
+                <div className="mt-10 flex flex-wrap items-end justify-between gap-8">
+                  <p className="max-w-[38ch] text-lg leading-relaxed text-fg-muted md:text-xl">
+                    The Emotional Weather Service reads what she said and forecasts what happens next.
                   </p>
-
-                  <div className="mt-8 rounded-surface border border-line bg-lab-raised">
-                    <label htmlFor="narrative" className="sr-only">
-                      What happened
-                    </label>
-                    <textarea
-                      id="narrative"
-                      ref={textareaRef}
-                      value={narrative}
-                      onChange={(e) => {
-                        setNarrative(e.target.value);
-                        setActiveExample("");
-                        fire(0.12);
-                      }}
-                      placeholder="What happened, and what exactly did she say?"
-                      className="field-reset block w-full px-5 pb-4 pt-5 text-lg leading-relaxed text-fg md:text-xl"
-                    />
-
-                    <div className="grid gap-4 border-t border-line p-5 sm:grid-cols-3">
-                      <div>
-                        <label htmlFor="channel" className={LABEL}>Where</label>
-                        <select
-                          id="channel"
-                          value={channel}
-                          onChange={(e) => {
-                            setChannel(e.target.value as DeliveryChannel);
-                            fire(0.4);
-                          }}
-                          className={SELECT}
-                        >
-                          {CHANNELS.map((c) => (
-                            <option key={c.id} value={c.id}>{c.label}</option>
-                          ))}
-                        </select>
-                      </div>
-                      <div>
-                        <label htmlFor="stage" className={LABEL}>You two are</label>
-                        <select
-                          id="stage"
-                          value={relationshipStage}
-                          onChange={(e) => {
-                            setRelationshipStage(e.target.value as RelationshipStage);
-                            fire(0.4);
-                          }}
-                          className={SELECT}
-                        >
-                          {STAGES.map((s) => (
-                            <option key={s.id} value={s.id}>{s.label}</option>
-                          ))}
-                        </select>
-                      </div>
-                      <div>
-                        <label htmlFor="quote" className={LABEL}>Exact words (optional)</label>
-                        <input
-                          id="quote"
-                          type="text"
-                          value={explicitUtterance}
-                          onChange={(e) => setExplicitUtterance(e.target.value)}
-                          placeholder="We'll find it if empty"
-                          className="w-full rounded-field border border-line bg-lab-sunk px-3.5 py-2.5 text-sm text-fg placeholder:text-fg-faint transition-colors focus:border-signal focus:outline-none"
-                        />
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="mt-6 flex flex-wrap items-center gap-3">
-                    <Button
-                      className="h-12 px-6 text-base"
-                      disabled={loading || narrative.trim().length < 2}
-                      onClick={() => void runIntake()}
-                    >
-                      {loading ? "Reading the signal..." : "Run analysis"}
-                      {!loading && <ArrowRight size={18} strokeWidth={1.75} />}
+                  <div className="flex items-center gap-4">
+                    <span className="hidden text-sm text-fg-muted sm:inline">
+                      press <Kbd>Enter</Kbd>
+                    </span>
+                    <Button className="h-14 px-8 text-base" onClick={() => go("story")}>
+                      Get the forecast <ArrowRight size={18} strokeWidth={1.75} />
                     </Button>
-                    {!hasValidKey && !loading && (
-                      <Button variant="quiet" className="h-12" onClick={runSimulator}>
-                        Try without a key
-                      </Button>
-                    )}
                   </div>
-                </div>
-
-                <div className="self-start lg:sticky lg:top-24">
-                  <div className="overflow-hidden rounded-surface border border-line bg-lab-sunk">
-                    <SignalTrace
-                      tension={tension}
-                      pulseKey={pulse.key}
-                      pulseStrength={pulse.strength}
-                      scanning={loading}
-                      className="h-[280px] md:h-[440px]"
-                    />
-                  </div>
-                  <p className="mt-3 text-sm text-fg-muted">
-                    {loading
-                      ? "Isolating what she said and pulling the research."
-                      : "The trace reacts as you write and answer. It settles as the reading gets more certain."}
-                  </p>
                 </div>
               </section>
 
-              <section className="relative mx-auto max-w-[1400px] px-4 pb-24 md:px-8">
-                <h2 className="text-xl font-semibold tracking-tight">Or start from a real case</h2>
-                <div className="mt-5 flex snap-x snap-mandatory gap-3 overflow-x-auto pb-2 lg:grid lg:grid-cols-4 lg:overflow-visible">
-                  {EXAMPLES.map((ex) => {
-                    const active = activeExample === ex.id;
-                    return (
+              <section className="relative z-10 mx-auto max-w-[1400px] px-5 pb-28 md:px-10">
+                <h2 className="text-xl font-medium text-fg-muted">Recent storms</h2>
+                <ul className="mt-6 border-b border-line">
+                  {EXAMPLES.map((ex) => (
+                    <li key={ex.id} className="border-t border-line">
                       <button
-                        key={ex.id}
                         type="button"
-                        aria-pressed={active}
-                        onClick={() => {
-                          setActiveExample(ex.id);
-                          setNarrative(ex.narrative);
-                          setChannel(ex.channel);
-                          setRelationshipStage(ex.stage);
-                          setExplicitUtterance("");
-                          fire(0.8);
-                        }}
-                        className={`w-[78vw] max-w-[320px] shrink-0 snap-start rounded-surface border p-5 text-left transition-colors sm:w-[300px] lg:w-auto lg:max-w-none ${
-                          active
-                            ? "border-signal/50 bg-signal/[0.07]"
-                            : "border-line bg-lab-raised hover:border-line-strong"
-                        }`}
+                        onClick={() => loadExample(ex)}
+                        onMouseEnter={() => fire(0.25)}
+                        className="group flex w-full items-baseline justify-between gap-6 py-6 text-left"
                       >
-                        <span className="block text-lg font-medium leading-snug">{ex.title}</span>
-                        <span className="mt-2 line-clamp-3 text-sm leading-relaxed text-fg-muted">
-                          {ex.narrative}
+                        <span className="font-display text-3xl font-semibold tracking-[-0.03em] transition-[color,transform] duration-300 group-hover:translate-x-3 group-hover:text-signal md:text-6xl">
+                          &ldquo;{ex.quote}&rdquo;
                         </span>
-                        <span className="mt-4 block text-xs text-fg-faint">
-                          {CHANNELS.find((c) => c.id === ex.channel)?.label}
+                        <span className="inline-flex shrink-0 items-center gap-2 text-sm text-fg-muted group-hover:text-fg">
+                          <span className="hidden sm:inline">{CHANNELS.find((c) => c.id === ex.channel)?.label}</span>
+                          <ArrowUpRight size={18} strokeWidth={1.75} className="transition-transform group-hover:-translate-y-1 group-hover:translate-x-1" />
                         </span>
                       </button>
-                    );
-                  })}
-                </div>
+                    </li>
+                  ))}
+                </ul>
               </section>
             </motion.div>
           )}
 
-          {step === "INTERROGATION" && intakeData && (
-            <motion.div key="questions" {...fade}>
+          {screen === "story" && (
+            <motion.section key="story" {...screenMotion} className={SHELL}>
+              <label htmlFor="story" className={`${QUESTION} max-w-[14ch]`}>
+                Describe the conditions.
+              </label>
+              <p className={HELP}>What happened, and what did she say? Forecasters love detail.</p>
+              <textarea
+                id="story"
+                ref={storyRef}
+                value={narrative}
+                onChange={(e) => {
+                  setNarrative(e.target.value);
+                  if (e.target.value.length % 6 === 0) fire(0.15);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && narrative.trim().length > 1) {
+                    e.preventDefault();
+                    go("where");
+                  }
+                }}
+                placeholder="She said she was fine. She was not fine..."
+                rows={3}
+                className="field-reset mt-10 block min-h-[120px] w-full max-w-[60rem] [field-sizing:content] border-b-2 border-line-strong pb-4 font-display text-2xl leading-snug tracking-[-0.01em] transition-colors focus:border-signal md:text-4xl"
+              />
+              <StepActions
+                onBack={back}
+                onNext={() => go("where")}
+                nextDisabled={narrative.trim().length < 2}
+                hint={<>press <Kbd>Ctrl</Kbd> <Kbd>Enter</Kbd></>}
+              />
+            </motion.section>
+          )}
+
+          {screen === "where" && (
+            <motion.section key="where" {...screenMotion} className={SHELL}>
+              <h2 className={QUESTION}>Where did it happen?</h2>
+              <p className={HELP}>Tone travels differently through a screen.</p>
+              <div className="mt-10 max-w-[60rem]">
+                <OptionRows
+                  options={CHANNELS}
+                  selectedId={channel}
+                  onPick={(id) => pick("where", id)}
+                  onHover={() => fire(0.12)}
+                />
+              </div>
+              <StepActions onBack={back} onNext={() => go("who")} nextDisabled={!channel} hint={<>press <Kbd>A</Kbd> to <Kbd>D</Kbd></>} />
+            </motion.section>
+          )}
+
+          {screen === "who" && (
+            <motion.section key="who" {...screenMotion} className={SHELL}>
+              <h2 className={QUESTION}>What are you two?</h2>
+              <p className={HELP}>Same words, very different weather.</p>
+              <div className="mt-10 max-w-[60rem]">
+                <OptionRows
+                  options={STAGES}
+                  selectedId={relationshipStage}
+                  onPick={(id) => pick("who", id)}
+                  onHover={() => fire(0.12)}
+                />
+              </div>
+              <StepActions onBack={back} onNext={() => go("words")} nextDisabled={!relationshipStage} hint={<>press <Kbd>A</Kbd> to <Kbd>E</Kbd></>} />
+            </motion.section>
+          )}
+
+          {screen === "words" && (
+            <motion.section key="words" {...screenMotion} className={SHELL}>
+              <label htmlFor="words" className={`${QUESTION} max-w-[16ch]`}>
+                Her exact words?
+              </label>
+              <p className={HELP}>Optional. Leave it blank and we will find the line in your story.</p>
+              <div className="mt-10 flex max-w-[60rem] items-baseline gap-2 border-b-2 border-line-strong pb-3 transition-colors focus-within:border-signal">
+                <span className="font-display text-4xl text-fg-faint md:text-6xl">&ldquo;</span>
+                <input
+                  id="words"
+                  ref={wordsRef}
+                  type="text"
+                  value={explicitUtterance}
+                  onChange={(e) => setExplicitUtterance(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      void runIntake();
+                    }
+                  }}
+                  placeholder="ok."
+                  className="field-reset w-full font-display text-4xl tracking-[-0.03em] md:text-6xl"
+                />
+                <span className="font-display text-4xl text-fg-faint md:text-6xl">&rdquo;</span>
+              </div>
+              <div className="mt-10 flex flex-wrap items-center gap-3">
+                <Button variant="quiet" className="-ml-3 px-3" onClick={back}>
+                  <ArrowLeft size={16} strokeWidth={1.75} /> Back
+                </Button>
+                <Button className="h-14 px-8 text-base" onClick={() => void runIntake()}>
+                  Read the weather <ArrowRight size={18} strokeWidth={1.75} />
+                </Button>
+                {!hasValidKey && (
+                  <Button variant="ghost" onClick={runSimulator}>
+                    Use the offline simulator
+                  </Button>
+                )}
+                <span className="ml-2 hidden text-sm text-fg-muted sm:inline">
+                  press <Kbd>Enter</Kbd>
+                </span>
+              </div>
+            </motion.section>
+          )}
+
+          {screen === "questions" && intakeData && (
+            <motion.div key="questions" {...screenMotion}>
               <QuestionStage
                 intake={intakeData}
                 answers={answers}
                 liveRanked={livePreview?.rankedHypotheses ?? []}
                 liveAudit={livePreview?.audit ?? null}
                 loading={loading}
-                trace={
-                  <SignalTrace
-                    tension={tension}
-                    pulseKey={pulse.key}
-                    pulseStrength={pulse.strength}
-                    scanning={loading}
-                    className="h-full"
-                  />
-                }
                 onSelectAnswer={(qId, optId, isUnknown) => {
                   setAnswers((prev) => ({ ...prev, [qId]: optId }));
                   // ponytail: spike size keys off "unknown" only; wire option likelihoods for a truer spike.
-                  fire(isUnknown ? 1.4 : 0.8);
+                  fire(isUnknown ? 1.5 : 0.9);
                 }}
+                onHover={() => fire(0.12)}
                 onCompileVerdict={() => void runVerdict()}
-                onAbort={handleReset}
+                onAbort={reset}
               />
             </motion.div>
           )}
 
-          {step === "VERDICT" && dossier && (
-            <motion.div key="verdict" {...fade}>
-              <DossierView dossier={dossier} onReset={handleReset} />
+          {screen === "forecast" && dossier && (
+            <motion.div key="forecast" {...screenMotion} className="relative z-10">
+              <DossierView dossier={dossier} onReset={reset} />
             </motion.div>
           )}
         </AnimatePresence>
@@ -559,6 +665,30 @@ export default function DiagnosticConsole() {
         vault={vault}
         onSave={handleSaveVault}
       />
+    </div>
+  );
+}
+
+function StepActions({
+  onBack,
+  onNext,
+  nextDisabled,
+  hint
+}: {
+  onBack: () => void;
+  onNext: () => void;
+  nextDisabled: boolean;
+  hint: React.ReactNode;
+}) {
+  return (
+    <div className="mt-10 flex flex-wrap items-center gap-3">
+      <Button variant="quiet" className="-ml-3 px-3" onClick={onBack}>
+        <ArrowLeft size={16} strokeWidth={1.75} /> Back
+      </Button>
+      <Button disabled={nextDisabled} onClick={onNext}>
+        OK <ArrowRight size={16} strokeWidth={1.75} />
+      </Button>
+      <span className="ml-2 hidden text-sm text-fg-muted sm:inline">{hint}</span>
     </div>
   );
 }
