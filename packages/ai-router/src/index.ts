@@ -153,6 +153,25 @@ function sanitizeIntakeStructure(
   };
 }
 
+const THREAT_BINS = [
+  "BENIGN_LITERAL",
+  "LOW_AMBIGUITY",
+  "ELEVATED_IMPLICATURE",
+  "CRITICAL_DIVERGENCE"
+] as const;
+
+/**
+ * Two models write their own hypothesis labels, so labels can't be matched across them.
+ * threatLevel is a fixed enum both share, so we compare how much prior mass each model
+ * puts on each threat level. Sorting priors (the old approach) called "A is 70%" vs
+ * "B is 70%" full agreement.
+ */
+export function priorMassByThreat(hyps: PragmaticHypothesis[]): number[] {
+  return THREAT_BINS.map((t) =>
+    hyps.filter((h) => h.threatLevel === t).reduce((s, h) => s + h.initialPrior, 0)
+  );
+}
+
 /**
  * Stage 1 Orchestrator: Decomposes situation paragraph + utterance into
  * Bayesian hypotheses & targeted diagnostic questions. Supports optional
@@ -219,18 +238,21 @@ export async function executeIntakeStage(params: {
     throw primarySettled.reason;
   }
 
+  const reason = (r: unknown) => (r instanceof Error ? r.message : String(r)).slice(0, 160);
+  const secondaryName = `${params.secondaryCredential!.provider}/${params.secondaryCredential!.model ?? ""}`;
+
   if (primarySettled.status === "fulfilled" && secondarySettled.status === "rejected") {
-    return sanitizeIntakeStructure(
-      primarySettled.value.data,
-      primarySettled.value.modelUsed
-    );
+    return {
+      ...sanitizeIntakeStructure(primarySettled.value.data, primarySettled.value.modelUsed),
+      councilNote: `Second opinion (${secondaryName}) failed, so this run used one model: ${reason(secondarySettled.reason)}`
+    };
   }
 
   if (primarySettled.status === "rejected" && secondarySettled.status === "fulfilled") {
-    return sanitizeIntakeStructure(
-      secondarySettled.value.data,
-      secondarySettled.value.modelUsed
-    );
+    return {
+      ...sanitizeIntakeStructure(secondarySettled.value.data, secondarySettled.value.modelUsed),
+      councilNote: `Primary model failed, so this run used the second opinion only: ${reason(primarySettled.reason)}`
+    };
   }
 
   // Both models succeeded — compute Jensen-Shannon Divergence on sorted priors
@@ -249,18 +271,10 @@ export async function executeIntakeStage(params: {
   );
   const cleanSecondary = sanitizeIntakeStructure(sRes.data, sRes.modelUsed);
 
-  const pSorted = [...cleanPrimary.hypotheses]
-    .map((h) => h.initialPrior)
-    .sort((a, b) => b - a);
-  const qSorted = [...cleanSecondary.hypotheses]
-    .map((h) => h.initialPrior)
-    .sort((a, b) => b - a);
-
-  // Pad to equal length if needed
-  while (pSorted.length < qSorted.length) pSorted.push(0.05);
-  while (qSorted.length < pSorted.length) qSorted.push(0.05);
-
-  const jsd = computeJensenShannonDivergence(pSorted, qSorted);
+  const jsd = computeJensenShannonDivergence(
+    priorMassByThreat(cleanPrimary.hypotheses),
+    priorMassByThreat(cleanSecondary.hypotheses)
+  );
 
   return {
     ...cleanPrimary,

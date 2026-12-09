@@ -53,11 +53,11 @@ export const PROVIDER_CATALOG: ProviderMetadata[] = [
   {
     id: "nvidia",
     name: "NVIDIA NIM",
-    defaultModel: "meta/llama-3.3-70b-instruct",
+    defaultModel: "nvidia/nemotron-3-super-120b-a12b",
     suggestedModels: [
+      "nvidia/nemotron-3-super-120b-a12b",
       "meta/llama-3.3-70b-instruct",
-      "deepseek-ai/deepseek-r1",
-      "nvidia/llama-3.1-nemotron-70b-instruct"
+      "deepseek-ai/deepseek-r1"
     ],
     keyPlaceholder: "nvapi-...",
     docsUrl: "https://build.nvidia.com"
@@ -85,25 +85,39 @@ export const PROVIDER_CATALOG: ProviderMetadata[] = [
   }
 ];
 
-const AI_TIMEOUT_MS = 28000;
+// Under the API routes' maxDuration (60s) so we fail with a message, not a killed function.
+const AI_TIMEOUT_MS = 50000;
 
 /**
- * Strips <think>...</think> blocks (e.g., DeepSeek-R1 on NVIDIA/OpenRouter)
- * and markdown fences to extract valid JSON reliably across all 5 providers.
+ * Strips reasoning (<think>...</think>, a dangling </think> with no opener, or an
+ * unclosed <think> from a truncated reply) and markdown fences, then extracts JSON.
+ * `finishReason` is only used to make the error say why it failed.
  */
-export function parseStructuredJson<T>(rawText: string): T {
-  const withoutThink = rawText.replace(/<think>[\s\S]*?<\/think>/gi, "").trim();
+export function parseStructuredJson<T>(rawText: string, finishReason?: string): T {
+  const close = rawText.toLowerCase().lastIndexOf("</think>");
+  const withoutThink = (
+    close !== -1 ? rawText.slice(close + "</think>".length) : rawText.replace(/<think>[\s\S]*$/i, "")
+  ).trim();
   const fencedMatch = withoutThink.match(/```(?:json)?\s*([\s\S]*?)```/i);
   const candidate = fencedMatch?.[1]?.trim() ?? withoutThink;
+
+  const fail = (why: string) =>
+    new Error(
+      `Model output ${why}${finishReason ? ` (finish_reason: ${finishReason})` : ""}. ` +
+        `Output starts: ${JSON.stringify(rawText.slice(0, 200))}`
+    );
 
   const firstBrace = candidate.indexOf("{");
   const lastBrace = candidate.lastIndexOf("}");
   if (firstBrace === -1 || lastBrace === -1 || lastBrace <= firstBrace) {
-    throw new Error("Model output did not contain a valid JSON object.");
+    throw fail("did not contain a valid JSON object");
   }
 
-  const jsonSlice = candidate.slice(firstBrace, lastBrace + 1);
-  return JSON.parse(jsonSlice) as T;
+  try {
+    return JSON.parse(candidate.slice(firstBrace, lastBrace + 1)) as T;
+  } catch {
+    throw fail("contained malformed JSON");
+  }
 }
 
 export async function callProviderJson<T>(params: {
@@ -221,7 +235,8 @@ export async function callProviderJson<T>(params: {
   const bodyPayload: Record<string, unknown> = {
     model,
     temperature,
-    max_tokens: 2400,
+    // Reasoning models on NIM spend tokens thinking before the JSON; 2400 truncates them.
+    max_tokens: credential.provider === "nvidia" ? 8192 : 2400,
     messages: [
       { role: "system", content: systemPrompt },
       { role: "user", content: userPrompt }
@@ -229,6 +244,11 @@ export async function callProviderJson<T>(params: {
   };
   if (credential.provider === "openai") {
     bodyPayload.response_format = { type: "json_object" };
+  }
+  // Nemotron reasons by default; we only need the JSON. Scoped to Nemotron because
+  // other NIM models may reject the unknown field.
+  if (credential.provider === "nvidia" && /nemotron/i.test(model)) {
+    bodyPayload.chat_template_kwargs = { enable_thinking: false };
   }
 
   const res = await fetch(baseUrl, {
@@ -246,11 +266,11 @@ export async function callProviderJson<T>(params: {
   }
 
   const json = (await res.json()) as {
-    choices?: Array<{ message?: { content?: string } }>;
+    choices?: Array<{ message?: { content?: string | null }; finish_reason?: string }>;
   };
-  const text = json.choices?.[0]?.message?.content ?? "";
+  const choice = json.choices?.[0];
   return {
-    data: parseStructuredJson<T>(text),
+    data: parseStructuredJson<T>(choice?.message?.content ?? "", choice?.finish_reason),
     modelUsed: `${credential.provider}/${model}`
   };
 }
