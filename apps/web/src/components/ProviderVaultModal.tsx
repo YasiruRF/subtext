@@ -1,13 +1,14 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
-import { motion, AnimatePresence } from "framer-motion";
-import { KeyRound, ShieldCheck, Layers, X, ExternalLink } from "lucide-react";
+import { useEffect, useState } from "react";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { ArrowUpRight, Check, Lock, X } from "lucide-react";
 import {
   PROVIDER_CATALOG,
   type AIProviderId,
   type ProviderCredential
 } from "@subtext/ai-router";
+import { Button } from "./LabPrimitives";
 
 export interface VaultState {
   primary: ProviderCredential;
@@ -38,17 +39,29 @@ interface ProviderVaultModalProps {
   onSave: (next: VaultState) => void;
 }
 
+const FIELD =
+  "w-full rounded-field border border-line bg-lab-sunk px-3.5 py-2.5 font-mono text-sm text-fg placeholder:text-fg-faint transition-colors focus:border-signal focus:outline-none";
+const LABEL = "mb-2 block text-sm text-fg-muted";
+
 export default function ProviderVaultModal({
   isOpen,
   onClose,
   vault,
   onSave
 }: ProviderVaultModalProps) {
+  const reduce = useReducedMotion();
   const [draft, setDraft] = useState<VaultState>(vault);
 
   useEffect(() => {
     setDraft(vault);
   }, [vault, isOpen]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [isOpen, onClose]);
 
   const primaryMeta =
     PROVIDER_CATALOG.find((p) => p.id === draft.primary.provider) ??
@@ -57,34 +70,20 @@ export default function ProviderVaultModal({
     PROVIDER_CATALOG.find((p) => p.id === draft.secondary.provider) ??
     PROVIDER_CATALOG[4]!;
 
-  const updatePrimaryProvider = (id: AIProviderId) => {
+  const setProvider = (slot: "primary" | "secondary", id: AIProviderId) => {
     const meta = PROVIDER_CATALOG.find((p) => p.id === id);
     setDraft((prev) => ({
       ...prev,
-      primary: {
+      [slot]: {
         provider: id,
-        apiKey: id === prev.primary.provider ? prev.primary.apiKey : "",
+        apiKey: id === prev[slot].provider ? prev[slot].apiKey : "",
         model: meta?.defaultModel ?? ""
       }
     }));
   };
 
-  const updateSecondaryProvider = (id: AIProviderId) => {
-    const meta = PROVIDER_CATALOG.find((p) => p.id === id);
-    setDraft((prev) => ({
-      ...prev,
-      secondary: {
-        provider: id,
-        apiKey: id === prev.secondary.provider ? prev.secondary.apiKey : "",
-        model: meta?.defaultModel ?? ""
-      }
-    }));
-  };
-
-  const handleSave = () => {
-    onSave(draft);
-    onClose();
-  };
+  const patch = (slot: "primary" | "secondary", next: Partial<ProviderCredential>) =>
+    setDraft((prev) => ({ ...prev, [slot]: { ...prev[slot], ...next } }));
 
   return (
     <AnimatePresence>
@@ -93,268 +92,215 @@ export default function ProviderVaultModal({
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-4"
+          onClick={onClose}
+          className="fixed inset-0 z-50 flex justify-end bg-lab/70 backdrop-blur-sm"
         >
-          <motion.div
-            initial={{ opacity: 0, scale: 0.93, y: 18 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.95, y: 12 }}
-            transition={{ type: "spring", stiffness: 360, damping: 28 }}
-            className="w-full max-w-xl rounded-2xl forensic-panel p-6 text-slate-200 border border-sky-500/35 max-h-[92vh] overflow-y-auto shadow-[0_25px_70px_rgba(0,0,0,0.85)]"
+          <motion.aside
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="engine-title"
+            initial={reduce ? { opacity: 0 } : { x: "100%" }}
+            animate={reduce ? { opacity: 1 } : { x: 0 }}
+            exit={reduce ? { opacity: 0 } : { x: "100%" }}
+            transition={{ type: "spring", stiffness: 320, damping: 36 }}
+            onClick={(e) => e.stopPropagation()}
+            className="flex h-full w-full max-w-md flex-col border-l border-line bg-lab-raised"
           >
-            <div className="flex items-center justify-between border-b border-slate-800 pb-4">
-              <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-xl bg-sky-500/15 border border-sky-400/40 flex items-center justify-center">
-                  <KeyRound className="w-4 h-4 text-sky-400" />
-                </div>
-                <div>
-                  <h2 className="text-sm sm:text-base font-semibold tracking-wide uppercase font-mono">
-                    BYOK Cryptographic Provider Vault
-                  </h2>
-                  <p className="text-xs text-slate-400">
-                    Keys stay strictly in browser localStorage — never persisted in Neon DB.
-                  </p>
-                </div>
+            <div className="flex items-start justify-between border-b border-line px-6 py-5">
+              <div>
+                <h2 id="engine-title" className="text-xl font-semibold tracking-tight">
+                  Engine
+                </h2>
+                <p className="mt-1 text-sm text-fg-muted">
+                  Bring your own key, or run the offline simulator.
+                </p>
               </div>
               <button
+                type="button"
                 onClick={onClose}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800/70 transition"
+                aria-label="Close"
+                className="grid h-9 w-9 place-items-center rounded-full text-fg-muted transition-colors hover:bg-fg/[0.06] hover:text-fg"
               >
-                <X className="w-4 h-4" />
+                <X size={18} strokeWidth={1.75} />
               </button>
             </div>
 
-            <div className="mt-5 space-y-5">
-              {/* Primary Provider Selector with layoutId highlight */}
-              <div>
-                <label className="block text-xs font-mono uppercase tracking-wider text-slate-400 mb-2">
-                  Primary Inference Engine
-                </label>
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+            <div className="flex-1 space-y-8 overflow-y-auto px-6 py-6">
+              <fieldset>
+                <legend className={LABEL}>Provider</legend>
+                <div className="space-y-1.5">
                   {PROVIDER_CATALOG.map((p) => {
                     const active = draft.primary.provider === p.id;
                     return (
                       <button
                         key={p.id}
                         type="button"
-                        onClick={() => updatePrimaryProvider(p.id)}
-                        className={`relative px-3 py-2.5 rounded-xl border text-left text-xs font-mono transition overflow-hidden ${
+                        aria-pressed={active}
+                        onClick={() => setProvider("primary", p.id)}
+                        className={`flex w-full items-center justify-between rounded-surface border px-4 py-3 text-left transition-colors ${
                           active
-                            ? "border-sky-400 text-white"
-                            : "bg-slate-900/60 border-slate-800 text-slate-400 hover:border-slate-700"
+                            ? "border-signal/50 bg-signal/[0.08]"
+                            : "border-line hover:border-line-strong"
                         }`}
                       >
-                        {active && (
-                          <motion.div
-                            layoutId="vault-active-provider"
-                            transition={{
-                              type: "spring",
-                              stiffness: 380,
-                              damping: 30
-                            }}
-                            className="absolute inset-0 bg-sky-500/20"
-                          />
-                        )}
-                        <div className="relative z-10 font-semibold truncate">
-                          {p.name}
-                        </div>
-                        <div className="relative z-10 text-[10px] opacity-70 truncate">
-                          {p.defaultModel}
-                        </div>
+                        <span>
+                          <span className="block text-base font-medium">{p.name}</span>
+                          <span className="block font-mono text-xs text-fg-muted">
+                            {p.defaultModel}
+                          </span>
+                        </span>
+                        {active && <Check size={16} strokeWidth={2} className="text-signal" />}
                       </button>
                     );
                   })}
                 </div>
-              </div>
+              </fieldset>
 
               {draft.primary.provider !== "heuristic" && (
-                <motion.div
-                  initial={{ opacity: 0, height: 0 }}
-                  animate={{ opacity: 1, height: "auto" }}
-                  className="grid grid-cols-1 sm:grid-cols-2 gap-3"
-                >
+                <>
                   <div>
-                    <div className="flex items-center justify-between mb-1">
-                      <label className="text-xs font-mono text-slate-400">
-                        {primaryMeta.name} API Key
+                    <div className="flex items-center justify-between">
+                      <label htmlFor="primary-key" className={LABEL}>
+                        {primaryMeta.name} API key
                       </label>
                       {primaryMeta.docsUrl && (
                         <a
                           href={primaryMeta.docsUrl}
                           target="_blank"
                           rel="noreferrer"
-                          className="text-[11px] text-sky-400 hover:underline inline-flex items-center gap-1"
+                          className="mb-2 inline-flex items-center gap-1 text-sm text-signal hover:underline"
                         >
-                          Get Key <ExternalLink className="w-3 h-3" />
+                          Get a key <ArrowUpRight size={14} strokeWidth={1.75} />
                         </a>
                       )}
                     </div>
                     <input
+                      id="primary-key"
                       type="password"
+                      autoComplete="off"
                       value={draft.primary.apiKey}
-                      onChange={(e) =>
-                        setDraft((prev) => ({
-                          ...prev,
-                          primary: { ...prev.primary, apiKey: e.target.value }
-                        }))
-                      }
+                      onChange={(e) => patch("primary", { apiKey: e.target.value })}
                       placeholder={primaryMeta.keyPlaceholder}
-                      className="w-full rounded-xl bg-slate-950/90 border border-slate-800 px-3 py-2 text-xs font-mono text-slate-100 focus:outline-none focus:border-sky-400"
+                      className={FIELD}
                     />
                   </div>
 
                   <div>
-                    <label className="block text-xs font-mono text-slate-400 mb-1">
-                      Model Identifier
+                    <label htmlFor="primary-model" className={LABEL}>
+                      Model
                     </label>
                     <input
+                      id="primary-model"
                       type="text"
-                      list="primary-models-list"
+                      list="engine-models"
                       value={draft.primary.model ?? ""}
-                      onChange={(e) =>
-                        setDraft((prev) => ({
-                          ...prev,
-                          primary: { ...prev.primary, model: e.target.value }
-                        }))
-                      }
+                      onChange={(e) => patch("primary", { model: e.target.value })}
                       placeholder={primaryMeta.defaultModel}
-                      className="w-full rounded-xl bg-slate-950/90 border border-slate-800 px-3 py-2 text-xs font-mono text-slate-100 focus:outline-none focus:border-sky-400"
+                      className={FIELD}
                     />
-                    <datalist id="primary-models-list">
+                    <datalist id="engine-models">
                       {primaryMeta.suggestedModels.map((m) => (
                         <option key={m} value={m} />
                       ))}
                     </datalist>
                   </div>
-                </motion.div>
-              )}
 
-              {/* Multi-Model Council Consensus Toggle */}
-              {draft.primary.provider !== "heuristic" && (
-                <div className="rounded-xl border border-slate-800 bg-slate-900/50 p-4 space-y-3">
-                  <div className="flex items-center justify-between gap-3">
-                    <div className="flex items-center gap-2.5">
-                      <Layers className="w-4 h-4 text-amber-400 shrink-0" />
+                  <div className="rounded-surface border border-line p-4">
+                    <div className="flex items-start justify-between gap-4">
                       <div>
-                        <div className="text-xs font-mono font-semibold text-slate-200">
-                          Multi-Model Council Consensus (JSD Calibration)
-                        </div>
-                        <div className="text-[11px] text-slate-400">
-                          Cross-examines her words with a 2nd AI model and penalizes epistemic disagreement via Jensen-Shannon Divergence.
-                        </div>
+                        <p className="text-base font-medium">Second opinion</p>
+                        <p className="mt-1 text-sm text-fg-muted">
+                          A second model cross-checks the first. Disagreement lowers confidence.
+                        </p>
                       </div>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={draft.enableCouncil}
+                        aria-label="Second opinion"
+                        onClick={() =>
+                          setDraft((prev) => ({ ...prev, enableCouncil: !prev.enableCouncil }))
+                        }
+                        className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${
+                          draft.enableCouncil ? "bg-signal" : "bg-fg/15"
+                        }`}
+                      >
+                        <span
+                          className={`absolute top-0.5 h-5 w-5 rounded-full bg-fg transition-transform ${
+                            draft.enableCouncil ? "translate-x-[22px]" : "translate-x-0.5"
+                          }`}
+                        />
+                      </button>
                     </div>
-                    <input
-                      type="checkbox"
-                      checked={draft.enableCouncil}
-                      onChange={(e) =>
-                        setDraft((prev) => ({
-                          ...prev,
-                          enableCouncil: e.target.checked
-                        }))
-                      }
-                      className="h-4 w-4 accent-sky-400"
-                    />
-                  </div>
 
-                  {draft.enableCouncil && (
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-2 border-t border-slate-800">
-                      <div>
-                        <label className="block text-[11px] font-mono text-slate-400 mb-1">
-                          2nd Provider
-                        </label>
-                        <select
-                          value={draft.secondary.provider}
-                          onChange={(e) =>
-                            updateSecondaryProvider(
-                              e.target.value as AIProviderId
-                            )
-                          }
-                          className="w-full rounded-lg bg-slate-950 border border-slate-800 px-2.5 py-2 text-xs font-mono text-slate-200"
-                        >
-                          {PROVIDER_CATALOG.filter(
-                            (p) => p.id !== "heuristic"
-                          ).map((p) => (
-                            <option key={p.id} value={p.id}>
+                    {draft.enableCouncil && (
+                      <div className="mt-5 space-y-4 border-t border-line pt-5">
+                        <div className="flex flex-wrap gap-1.5">
+                          {PROVIDER_CATALOG.filter((p) => p.id !== "heuristic").map((p) => (
+                            <button
+                              key={p.id}
+                              type="button"
+                              aria-pressed={draft.secondary.provider === p.id}
+                              onClick={() => setProvider("secondary", p.id)}
+                              className={`rounded-full px-3 py-1 text-sm transition-colors ${
+                                draft.secondary.provider === p.id
+                                  ? "bg-fg text-lab"
+                                  : "border border-line text-fg-muted hover:text-fg"
+                              }`}
+                            >
                               {p.name}
-                            </option>
+                            </button>
                           ))}
-                        </select>
+                        </div>
+                        <div>
+                          <label htmlFor="secondary-key" className={LABEL}>
+                            {secondaryMeta.name} API key
+                          </label>
+                          <input
+                            id="secondary-key"
+                            type="password"
+                            autoComplete="off"
+                            value={draft.secondary.apiKey}
+                            onChange={(e) => patch("secondary", { apiKey: e.target.value })}
+                            placeholder={secondaryMeta.keyPlaceholder}
+                            className={FIELD}
+                          />
+                        </div>
+                        <div>
+                          <label htmlFor="secondary-model" className={LABEL}>
+                            Model
+                          </label>
+                          <input
+                            id="secondary-model"
+                            type="text"
+                            value={draft.secondary.model ?? ""}
+                            onChange={(e) => patch("secondary", { model: e.target.value })}
+                            placeholder={secondaryMeta.defaultModel}
+                            className={FIELD}
+                          />
+                        </div>
                       </div>
-
-                      <div>
-                        <label className="block text-[11px] font-mono text-slate-400 mb-1">
-                          2nd API Key
-                        </label>
-                        <input
-                          type="password"
-                          value={draft.secondary.apiKey}
-                          onChange={(e) =>
-                            setDraft((prev) => ({
-                              ...prev,
-                              secondary: {
-                                ...prev.secondary,
-                                apiKey: e.target.value
-                              }
-                            }))
-                          }
-                          placeholder={secondaryMeta.keyPlaceholder}
-                          className="w-full rounded-lg bg-slate-950 border border-slate-800 px-2.5 py-2 text-xs font-mono text-slate-200"
-                        />
-                      </div>
-
-                      <div>
-                        <label className="block text-[11px] font-mono text-slate-400 mb-1">
-                          2nd Model
-                        </label>
-                        <input
-                          type="text"
-                          value={draft.secondary.model ?? ""}
-                          onChange={(e) =>
-                            setDraft((prev) => ({
-                              ...prev,
-                              secondary: {
-                                ...prev.secondary,
-                                model: e.target.value
-                              }
-                            }))
-                          }
-                          placeholder={secondaryMeta.defaultModel}
-                          className="w-full rounded-lg bg-slate-950 border border-slate-800 px-2.5 py-2 text-xs font-mono text-slate-200"
-                        />
-                      </div>
-                    </div>
-                  )}
-                </div>
+                    )}
+                  </div>
+                </>
               )}
-
-              <div className="flex items-center justify-between pt-2">
-                <div className="flex items-center gap-1.5 text-[11px] text-emerald-400 font-mono">
-                  <ShieldCheck className="w-4 h-4" />
-                  <span>ZERO-DB KEY ISOLATION ACTIVE</span>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={onClose}
-                    className="px-4 py-2 rounded-xl border border-slate-700 text-xs font-mono text-slate-300 hover:bg-slate-800 transition"
-                  >
-                    Cancel
-                  </button>
-                  <motion.button
-                    whileHover={{ scale: 1.03 }}
-                    whileTap={{ scale: 0.97 }}
-                    type="button"
-                    onClick={handleSave}
-                    className="px-4 py-2 rounded-xl bg-sky-400 hover:bg-sky-300 text-slate-950 font-bold text-xs font-mono transition shadow-[0_0_20px_rgba(56,189,248,0.3)]"
-                  >
-                    Lock Credentials
-                  </motion.button>
-                </div>
-              </div>
             </div>
-          </motion.div>
+
+            <div className="flex items-center justify-between gap-4 border-t border-line px-6 py-4">
+              <span className="inline-flex items-center gap-1.5 text-sm text-fg-muted">
+                <Lock size={14} strokeWidth={1.75} />
+                Stored in this browser only
+              </span>
+              <Button
+                onClick={() => {
+                  onSave(draft);
+                  onClose();
+                }}
+              >
+                Save
+              </Button>
+            </div>
+          </motion.aside>
         </motion.div>
       )}
     </AnimatePresence>

@@ -1,10 +1,24 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
+import { Bricolage_Grotesque } from "next/font/google";
+import { GeistSans } from "geist/font/sans";
+import { GeistMono } from "geist/font/mono";
 import "./globals.css";
 
+const display = Bricolage_Grotesque({
+  subsets: ["latin"],
+  variable: "--font-display",
+  display: "swap"
+});
+
 export const metadata: Metadata = {
-  title: "S.U.B.T.E.X.T. — Forensic Pragmatics & Subtext Translation Engine",
+  title: "S.U.B.T.E.X.T. | The Emotional Weather Service",
   description:
-    "Clinical Bayesian pragmatics decoder translating interpersonal subtext using linguistics research, GitHub NLP corpora, articles, and calibrated internet folklore."
+    "Is it fine, or is it fine? A Bayesian pragmatics engine that forecasts what she meant."
+};
+
+export const viewport: Viewport = {
+  themeColor: "#0A0E17",
+  colorScheme: "dark"
 };
 
 export default function RootLayout({
@@ -13,10 +27,12 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en" className="dark">
-      <body className="min-h-screen antialiased selection:bg-sky-500/30 selection:text-sky-200">
-        <div className="fixed inset-0 scanline-overlay z-0" />
-        <main className="relative z-10">{children}</main>
+    <html
+      lang="en"
+      className={`${GeistSans.variable} ${GeistMono.variable} ${display.variable}`}
+    >
+      <body className="min-h-[100dvh] bg-lab font-sans text-fg antialiased">
+        {children}
       </body>
     </html>
   );
